@@ -88,7 +88,7 @@ These host observations describe this machine on the date above. The verified co
 - `tests/conftest.py` + `tests/test_data_layer.py`: 26 new tests against a real PostgreSQL database (constraints, determinism, reset, production refusal, migration drift). Total: 30 passed. Ruff lint/format and strict mypy pass.
 - Not yet verified: PostgreSQL 17 (the project's image); the check ran on 16 because the sandbox has no Docker daemon. Remote CI has not run.
 - Review on 15 December 2026: fixed `low_stock_replacement` (it had free stock when all scenarios were loaded, and no reservation row), added `onupdate` to `updated_at`, made the case-cascade test delete a case, and made the test fixtures refuse non-`_test` databases. 34 tests, Ruff, strict mypy and `alembic check` pass on PostgreSQL 19 / Windows (not yet on 17).
-- Not on GitHub yet: the remote has no `checkpoint/4-data-layer` branch as of 15 December.
+- Pushed on 15 December as `checkpoint/4-data-layer`, on top of `setup/voice-feasibility`. No pull request yet.
 - Schema gap to decide: no tables for policy decisions, proposals, customer agreements or escalations/staff claims.
 - Still open for Checkpoint 4: policy evaluator (A3) and departmental services with failure injection (A2).
 
