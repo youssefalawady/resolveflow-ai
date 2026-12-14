@@ -31,6 +31,8 @@ The seven logical roles are Intake, Case Coordinator, Order Investigator, Wareho
 - [Draft policies](docs/POLICIES.md) — explicitly fictional rules for the demonstration store.
 - [Project status](docs/STATUS.md) — completed work, verified environment, decisions, risks, and the exact next action.
 - [Voice feasibility](docs/VOICE_FEASIBILITY.md) — provider research, fair-test protocol, limitations, and pending measurements.
+- [Data layer](docs/DATA_LAYER.md) — PostgreSQL tables, constraints, and deterministic scenarios.
+- [Departmental services](docs/DEPARTMENTAL_SERVICES.md) — least-privilege tools, idempotent actions, failures, and recovery.
 - [Contributor/agent guidance](AGENTS.md) — repository-wide working rules and verification expectations.
 
 ## Development principles
@@ -79,6 +81,16 @@ ELEVENLABS_API_KEY=your-local-value
 ```
 
 Restart the API after changing `.env`, open <http://localhost:5173/voice-lab>, tick the consent box, and allow microphone access only when the browser asks. The API exchanges the long-lived values for short-lived browser tokens. Record only the provided synthetic sentences; exported JSON contains measurements and no raw audio.
+
+### Seed data (development and test only)
+
+```powershell
+docker compose exec api python -m resolveflow_api.seed list
+docker compose exec api python -m resolveflow_api.seed load
+docker compose exec api python -m resolveflow_api.seed reset
+```
+
+See [docs/DATA_LAYER.md](docs/DATA_LAYER.md) for the tables, invariants, and scenarios.
 
 ### Run checks
 
