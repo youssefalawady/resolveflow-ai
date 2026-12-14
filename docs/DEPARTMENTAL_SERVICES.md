@@ -115,3 +115,15 @@ refund limits, duplicate and conflicting keys, reserve/release, low stock,
 replacement shipment consumption, invalid transitions, every injected failure,
 restart reconciliation, and two concurrent duplicate refund requests producing one
 business effect.
+
+## Case history, status and concurrency
+
+- Every state change made by an attempt appends a `case_events` row (`action.<state>`) in the same
+  transaction. The executor locks the case row (`FOR NO KEY UPDATE`) first, so sequences stay
+  consecutive. A reused result adds no event.
+- `actions.get_action_status(session, idempotency_key)` reads an action before a retry.
+- Locking reads use `populate_existing=True`; without it a row already loaded in the session keeps
+  its old values after `FOR UPDATE`.
+- A replacement shipment is rejected when the order does not contain that SKU in that quantity.
+- Still open: the department roles do not match the roles in `docs/ARCHITECTURE.md`.
+

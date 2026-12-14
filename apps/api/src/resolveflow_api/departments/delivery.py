@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.actions import (
@@ -26,6 +26,7 @@ from resolveflow_api.models import (
     Delivery,
     InventoryItem,
     Order,
+    OrderLine,
     Shipment,
     StockReservation,
 )
@@ -108,6 +109,7 @@ class DeliveryDepartment:
                     select(StockReservation)
                     .where(StockReservation.id == reservation_id)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
             if reservation is None:
@@ -124,11 +126,22 @@ class DeliveryDepartment:
                     "RESERVATION_NOT_ACTIVE",
                     "Only an active reservation can become a shipment.",
                 )
+            ordered = await self.session.scalar(
+                select(func.coalesce(func.sum(OrderLine.quantity), 0)).where(
+                    OrderLine.order_id == order_id, OrderLine.sku == reservation.sku
+                )
+            )
+            if reservation.quantity > (ordered or 0):
+                raise OperationRejectedError(
+                    "REPLACEMENT_NOT_IN_ORDER",
+                    "The replacement does not match what the order contains.",
+                )
             item = (
                 await self.session.execute(
                     select(InventoryItem)
                     .where(InventoryItem.sku == reservation.sku)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one()
             if item.reserved < reservation.quantity or item.on_hand < reservation.quantity:

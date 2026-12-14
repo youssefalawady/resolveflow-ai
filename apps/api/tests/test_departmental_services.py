@@ -16,6 +16,7 @@ from resolveflow_api.actions import (
     IdempotencyConflictError,
     InvalidActionTransitionError,
     MutationAuthorization,
+    get_action_status,
 )
 from resolveflow_api.departments.capabilities import (
     Capability,
@@ -35,6 +36,7 @@ from resolveflow_api.failures import (
 from resolveflow_api.models import (
     Action,
     ActionAttempt,
+    CaseEvent,
     InventoryItem,
     Payment,
     Refund,
@@ -460,3 +462,187 @@ def test_invalid_action_transition_is_rejected() -> None:
     )
     with pytest.raises(InvalidActionTransitionError):
         ActionLedger.transition(action, ACTION_IN_PROGRESS)
+
+
+async def test_refund_after_a_read_in_the_same_session_cannot_exceed_captured(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    kwargs = {
+        "role": DepartmentRole.FINANCE,
+        "case_id": ids.case_id,
+        "payment_id": ids.payment_id,
+        "amount_minor": 100_000,
+        "currency": "EGP",
+        "authorization": AUTHORIZATION,
+    }
+    async with factory() as first:
+        held = await first.get(Payment, ids.payment_id)  # stays in the identity map
+        async with factory() as other, other.begin():
+            await FinanceDepartment(other).refund(idempotency_key="refund:other", **kwargs)
+        outcome = await FinanceDepartment(first).refund(idempotency_key="refund:mine", **kwargs)
+        await first.commit()
+
+    assert held is not None
+    assert outcome.error_code == "REFUND_EXCEEDS_AVAILABLE"
+    async with factory() as session:
+        assert await session.scalar(select(func.sum(Refund.amount_minor))) == 100_000
+
+
+async def test_reserve_after_a_read_in_the_same_session_cannot_oversell(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    kwargs = {
+        "role": DepartmentRole.WAREHOUSE,
+        "case_id": ids.case_id,
+        "sku": "SKU-SPEAKER",
+        "quantity": 5,
+        "authorization": AUTHORIZATION,
+    }
+    async with factory() as first:
+        held = await first.get(InventoryItem, "SKU-SPEAKER")
+        async with factory() as other, other.begin():
+            await WarehouseDepartment(other).reserve(idempotency_key="reserve:other", **kwargs)
+        outcome = await WarehouseDepartment(first).reserve(idempotency_key="reserve:mine", **kwargs)
+        await first.commit()
+
+    assert held is not None
+    assert outcome.error_code == "INSUFFICIENT_STOCK"
+    async with factory() as session:
+        item = await session.get(InventoryItem, "SKU-SPEAKER")
+        assert item is not None
+        assert item.reserved == 5
+
+
+async def test_concurrent_actions_on_one_case_get_consecutive_events(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def refund(key: str) -> str:
+        async with factory() as session, session.begin():
+            outcome = await FinanceDepartment(session).refund(
+                DepartmentRole.FINANCE,
+                case_id=ids.case_id,
+                payment_id=ids.payment_id,
+                amount_minor=1_000,
+                currency="EGP",
+                idempotency_key=key,
+                authorization=AUTHORIZATION,
+            )
+            return outcome.state
+
+    keys = [f"refund:parallel:{number}" for number in range(5)]
+    assert await asyncio.gather(*(refund(key) for key in keys)) == [ACTION_SUCCEEDED] * 5
+    await refund(keys[0])  # a reused result must not add history
+    async with factory() as session:
+        events = (
+            await session.scalars(
+                select(CaseEvent)
+                .where(CaseEvent.case_id == ids.case_id)
+                .order_by(CaseEvent.sequence)
+            )
+        ).all()
+    assert [event.sequence for event in events] == [1, 2, 3, 4, 5, 6]
+    assert {event.event_type for event in events[1:]} == {"action.succeeded"}
+
+
+async def test_action_status_can_be_queried_by_idempotency_key(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    failures = FailureInjector("test", {"refund": [FailureMode.UNCERTAIN_OUTCOME]})
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    async with factory() as session, session.begin():
+        assert await get_action_status(session, "refund:status") is None
+        await FinanceDepartment(session, failures=failures).refund(
+            DepartmentRole.FINANCE,
+            case_id=ids.case_id,
+            payment_id=ids.payment_id,
+            amount_minor=1_000,
+            currency="EGP",
+            idempotency_key="refund:status",
+            authorization=AUTHORIZATION,
+        )
+    async with factory() as session:
+        status = await get_action_status(session, "refund:status")
+    assert status is not None
+    assert status.state == ACTION_OUTCOME_UNKNOWN
+
+
+async def test_failed_shipment_is_compensated_by_releasing_the_reservation(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    failures = FailureInjector("test", {"create_shipment": [FailureMode.KNOWN_FAILURE]})
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    async with factory() as session, session.begin():
+        warehouse = WarehouseDepartment(session)
+        reserved = await warehouse.reserve(
+            DepartmentRole.WAREHOUSE,
+            case_id=ids.case_id,
+            sku="SKU-SPEAKER",
+            quantity=1,
+            idempotency_key="reserve:compensation",
+            authorization=AUTHORIZATION,
+        )
+        reservation_id = uuid.UUID(str(reserved.result["reservation_id"]))
+        shipment = await DeliveryDepartment(session, failures=failures).create_replacement_shipment(
+            DepartmentRole.DELIVERY,
+            case_id=ids.case_id,
+            order_id=ids.order_id,
+            reservation_id=reservation_id,
+            idempotency_key="shipment:compensation",
+            authorization=AUTHORIZATION,
+        )
+        released = await warehouse.release(
+            DepartmentRole.WAREHOUSE,
+            case_id=ids.case_id,
+            reservation_id=reservation_id,
+            idempotency_key="release:compensation",
+            authorization=AUTHORIZATION,
+            compensates_action_id=reserved.action_id,
+        )
+        item = await session.get(InventoryItem, "SKU-SPEAKER")
+
+        assert shipment.state == "FAILED_KNOWN"
+        assert released.state == ACTION_SUCCEEDED
+        assert item is not None
+        assert (item.on_hand, item.reserved) == (5, 0)
+        assert await session.scalar(select(func.count()).select_from(Shipment)) == 0
+        assert await session.scalar(select(func.count()).select_from(Action)) == 3
+
+
+async def test_replacement_must_match_the_order(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    async with factory() as session, session.begin():
+        reserved = await WarehouseDepartment(session).reserve(
+            DepartmentRole.WAREHOUSE,
+            case_id=ids.case_id,
+            sku="SKU-LAMP",
+            quantity=1,
+            idempotency_key="reserve:wrong-item",
+            authorization=AUTHORIZATION,
+        )
+        shipment = await DeliveryDepartment(session).create_replacement_shipment(
+            DepartmentRole.DELIVERY,
+            case_id=ids.case_id,
+            order_id=ids.order_id,
+            reservation_id=uuid.UUID(str(reserved.result["reservation_id"])),
+            idempotency_key="shipment:wrong-item",
+            authorization=AUTHORIZATION,
+        )
+        assert shipment.error_code == "REPLACEMENT_NOT_IN_ORDER"

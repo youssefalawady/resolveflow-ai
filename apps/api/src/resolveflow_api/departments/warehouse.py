@@ -75,7 +75,10 @@ class WarehouseDepartment:
         async def effect() -> dict[str, object]:
             item = (
                 await self.session.execute(
-                    select(InventoryItem).where(InventoryItem.sku == sku).with_for_update()
+                    select(InventoryItem)
+                    .where(InventoryItem.sku == sku)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
             if item is None:
@@ -143,6 +146,7 @@ class WarehouseDepartment:
                     select(StockReservation)
                     .where(StockReservation.id == reservation_id)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
             if reservation is None:
@@ -166,6 +170,7 @@ class WarehouseDepartment:
                     select(InventoryItem)
                     .where(InventoryItem.sku == reservation.sku)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one()
             if item.reserved < reservation.quantity:
