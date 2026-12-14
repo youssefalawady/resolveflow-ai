@@ -85,7 +85,10 @@ class FinanceDepartment:
         async def effect() -> dict[str, object]:
             payment = (
                 await self.session.execute(
-                    select(Payment).where(Payment.id == payment_id).with_for_update()
+                    select(Payment)
+                    .where(Payment.id == payment_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
             if payment is None:
@@ -114,7 +117,10 @@ class FinanceDepartment:
             if order_line_id is not None:
                 line = (
                     await self.session.execute(
-                        select(OrderLine).where(OrderLine.id == order_line_id).with_for_update()
+                        select(OrderLine)
+                        .where(OrderLine.id == order_line_id)
+                        .with_for_update()
+                        .execution_options(populate_existing=True)
                     )
                 ).scalar_one_or_none()
                 if line is None or line.order_id != payment.order_id:

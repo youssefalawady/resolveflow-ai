@@ -10,12 +10,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.failures import NO_FAILURES, FailureInjector, FailureMode
-from resolveflow_api.models import Action, ActionAttempt
+from resolveflow_api.models import Action, ActionAttempt, Case, CaseEvent
 
 JsonObject = dict[str, Any]
 Effect = Callable[[], Awaitable[JsonObject]]
@@ -154,7 +154,10 @@ class ActionLedger:
         created_id = (await self.session.execute(statement)).scalar_one_or_none()
         action = (
             await self.session.execute(
-                select(Action).where(Action.idempotency_key == key).with_for_update()
+                select(Action)
+                .where(Action.idempotency_key == key)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one()
         self._assert_same_intent(
@@ -197,6 +200,42 @@ class ActionLedger:
             raise IdempotencyConflictError(
                 "The idempotency key is already bound to a different action intent."
             )
+
+    async def lock_case(self, case_id: uuid.UUID) -> None:
+        """Serialise event numbering per case.
+
+        ``FOR NO KEY UPDATE`` is taken before anything references the case, and does not
+        conflict with the key-share locks that foreign keys take.
+        """
+        await self.session.execute(
+            select(Case.id).where(Case.id == case_id).with_for_update(key_share=True)
+        )
+
+    async def record_event(self, action: Action) -> None:
+        """Append the action's new state to its case history. Requires ``lock_case``."""
+        last = await self.session.scalar(
+            select(func.coalesce(func.max(CaseEvent.sequence), 0)).where(
+                CaseEvent.case_id == action.case_id
+            )
+        )
+        self.session.add(
+            CaseEvent(
+                case_id=action.case_id,
+                sequence=(last or 0) + 1,
+                event_type=f"action.{action.state.lower()}",
+                actor_type="system",
+                actor_id="action-executor",
+                correlation_id=str(action.id),
+                payload={
+                    "action_id": str(action.id),
+                    "action_type": action.action_type,
+                    "state": action.state,
+                    "attempt_no": action.attempt_count,
+                    "error_code": action.error_code,
+                },
+            )
+        )
+        await self.session.flush()
 
     async def start_attempt(self, action: Action) -> ActionAttempt:
         if action.state == ACTION_IN_PROGRESS:
@@ -256,6 +295,19 @@ class ActionLedger:
         )
 
 
+async def get_action_status(session: AsyncSession, idempotency_key: str) -> ActionOutcome | None:
+    """Read-only lookup, so a caller can check an action before retrying it."""
+    key = validate_idempotency_key(idempotency_key)
+    action = (
+        await session.execute(
+            select(Action)
+            .where(Action.idempotency_key == key)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    return ActionLedger.outcome(action, reused=True) if action else None
+
+
 class ActionExecutor:
     """Execute one departmental effect while maintaining its durable ledger."""
 
@@ -284,6 +336,7 @@ class ActionExecutor:
         reconcile: Reconcile,
         compensates_action_id: uuid.UUID | None = None,
     ) -> ActionOutcome:
+        await self.ledger.lock_case(case_id)
         action, created = await self.ledger.get_or_create(
             case_id=case_id,
             action_type=action_type,
@@ -300,7 +353,7 @@ class ActionExecutor:
                 self.ledger.transition(action, ACTION_SUCCEEDED)
                 action.result = reconciled
                 action.error_code = None
-                await self.ledger.session.flush()
+                await self.ledger.record_event(action)
                 return self.ledger.outcome(action, reused=True)
             self.ledger.transition(action, ACTION_PLANNED)
 
@@ -311,7 +364,7 @@ class ActionExecutor:
         if action.attempt_count >= self.max_attempts:
             self.ledger.transition(action, ACTION_FAILED_KNOWN)
             action.error_code = "RETRY_BUDGET_EXHAUSTED"
-            await self.ledger.session.flush()
+            await self.ledger.record_event(action)
             return self.ledger.outcome(action, reused=reused)
 
         attempt = await self.ledger.start_attempt(action)
@@ -325,7 +378,7 @@ class ActionExecutor:
                 error_code="INJECTED_TIMEOUT",
                 error_detail="Injected timeout before the business effect.",
             )
-            await self.ledger.session.flush()
+            await self.ledger.record_event(action)
             return self.ledger.outcome(action, reused=reused)
         if mode == FailureMode.KNOWN_FAILURE:
             self.ledger.finish_attempt(
@@ -336,7 +389,7 @@ class ActionExecutor:
                 error_code="INJECTED_KNOWN_FAILURE",
                 error_detail="Injected known failure before the business effect.",
             )
-            await self.ledger.session.flush()
+            await self.ledger.record_event(action)
             return self.ledger.outcome(action, reused=reused)
 
         try:
@@ -368,5 +421,5 @@ class ActionExecutor:
                     action_state=ACTION_SUCCEEDED,
                     result=result,
                 )
-        await self.ledger.session.flush()
+        await self.ledger.record_event(action)
         return self.ledger.outcome(action, reused=reused)
