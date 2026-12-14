@@ -90,7 +90,18 @@ These host observations describe this machine on the date above. The verified co
 - Review on 15 December 2026: fixed `low_stock_replacement` (it had free stock when all scenarios were loaded, and no reservation row), added `onupdate` to `updated_at`, made the case-cascade test delete a case, and made the test fixtures refuse non-`_test` databases. 34 tests, Ruff, strict mypy and `alembic check` pass on PostgreSQL 19 / Windows (not yet on 17).
 - Pushed on 15 December as `checkpoint/4-data-layer`, on top of `setup/voice-feasibility`. No pull request yet.
 - Schema gap to decide: no tables for policy decisions, proposals, customer agreements or escalations/staff claims.
-- Still open for Checkpoint 4: policy evaluator (A3) and departmental services with failure injection (A2).
+- At that branch point, policy evaluation (A3) and departmental services (A2) were open; A2 is completed below.
+
+## Checkpoint 4, part A2 (departmental services) - done on `youssef/a2-departmental-services`
+
+- Added least-privilege order, finance, warehouse, and delivery services. Cross-department capabilities are rejected before data access or mutation.
+- Added a durable action executor with canonical parameter hashes, PostgreSQL conflict handling, locked action rows, numbered attempts, bounded retries, and explicit transition validation.
+- Implemented idempotent refund, stock reserve/release, and replacement shipment creation. Payment and inventory rows are locked during mutation; the same key cannot describe a different action.
+- Added development/test-only timeout, known-failure, and uncertain-outcome injection. Unknown outcomes reconcile against durable business state before any retry.
+- Added `docs/DEPARTMENTAL_SERVICES.md` and 15 focused tests, including restart reconciliation and two concurrent duplicate refunds producing one action, attempt, and refund.
+- Verification on PostgreSQL 17: backend Ruff lint/format passed; strict mypy passed for 20 source files; all 49 backend tests passed; Alembic is at `20261215_0002 (head)` with no model/migration drift. Frontend lint/typecheck, 7 tests, and production build also passed after refreshing the stale container dependency volume with the committed lockfile.
+- `npm audit` currently reports two transitive development-tool findings (`cross-spawn` critical and `minimatch` low) through ESLint. They are not runtime dependencies and were not changed in the A2 backend branch; the frontend owner should refresh the pinned lint toolchain separately.
+- A3 integration remains required: policy evaluation must create/validate the decision and proposal referenced by `MutationAuthorization`; A2 does not make policy decisions.
 
 ## Decisions recorded
 
