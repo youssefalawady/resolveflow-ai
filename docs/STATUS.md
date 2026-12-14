@@ -2,7 +2,23 @@
 
 Last updated: **25 November 2026**
 
-## Current checkpoint
+## A3 policy and case domain
+
+A3 is implemented locally on the GitHub main snapshot `ca36a43`. It includes the
+versioned fictional YAML policy, typed deterministic decisions, auditable case
+transitions, versioned issue deduplication and a text API connected to the A1 database
+and A2 services. The local archive includes this work.
+
+- Passed Python syntax compilation, policy package metadata checks and direct state machine
+  and fingerprint smoke checks under the available Python 3.11.3 runtime.
+- The supported Python 3.12 runtime, Docker and project dependencies were unavailable.
+  Ruff, strict mypy, pytest, PostgreSQL migrations and end-to-end tests remain unverified.
+- The demo sends unsupported return terms and goodwill requests to human review. The policy
+  explicitly lists the two seeded carrier-damaged SKUs with waived returns.
+- Next A3 checkpoint is running the repository's backend checks against a disposable
+  PostgreSQL database.
+
+## Voice checkpoint
 
 **Checkpoint 3 — Early voice feasibility experiment**
 
@@ -134,7 +150,7 @@ These host observations describe this machine on the date above. The verified co
 | 3. Voice feasibility | In progress | Lab and automated checks complete locally; real same-clip trials and provider decision pending |
 | 4–10 | Not started | See `docs/PROJECT_PLAN.md` |
 
-## Exact next checkpoint
+## Next voice checkpoint
 
 Finish only **Checkpoint 3: early voice feasibility experiment**; do not start complaint logic yet.
 
