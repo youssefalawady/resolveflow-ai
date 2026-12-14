@@ -80,6 +80,16 @@ ELEVENLABS_API_KEY=your-local-value
 
 Restart the API after changing `.env`, open <http://localhost:5173/voice-lab>, tick the consent box, and allow microphone access only when the browser asks. The API exchanges the long-lived values for short-lived browser tokens. Record only the provided synthetic sentences; exported JSON contains measurements and no raw audio.
 
+### Seed data (development and test only)
+
+```powershell
+docker compose exec api python -m resolveflow_api.seed list
+docker compose exec api python -m resolveflow_api.seed load
+docker compose exec api python -m resolveflow_api.seed reset
+```
+
+See [docs/DATA_LAYER.md](docs/DATA_LAYER.md) for the tables, invariants, and scenarios.
+
 ### Run checks
 
 ```powershell

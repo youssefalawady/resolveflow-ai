@@ -80,6 +80,18 @@ These host observations describe this machine on the date above. The verified co
 - Frontend production build: passed. The Azure SDK is dynamically loaded only for its provider run.
 - Real microphone/provider behavior: pending human trial; automated checks are not represented as hosted-provider evidence.
 
+## Checkpoint 4, part A1 (data layer) - done on `checkpoint/4-data-layer`
+
+- `models.py`: 15 tables for the business simulation, complaint domain, actions, and events, with CHECK/UNIQUE constraints for the invariants in `docs/DATA_LAYER.md`.
+- Migration `20261215_0002`: upgrade, downgrade, and re-upgrade verified on PostgreSQL 16; `alembic check` reports no drift.
+- `seed.py`: five deterministic fictional scenarios, reset, CLI, development/test guard.
+- `tests/conftest.py` + `tests/test_data_layer.py`: 26 new tests against a real PostgreSQL database (constraints, determinism, reset, production refusal, migration drift). Total: 30 passed. Ruff lint/format and strict mypy pass.
+- Not yet verified: PostgreSQL 17 (the project's image); the check ran on 16 because the sandbox has no Docker daemon. Remote CI has not run.
+- Review on 15 December 2026: fixed `low_stock_replacement` (it had free stock when all scenarios were loaded, and no reservation row), added `onupdate` to `updated_at`, made the case-cascade test delete a case, and made the test fixtures refuse non-`_test` databases. 34 tests, Ruff, strict mypy and `alembic check` pass on PostgreSQL 19 / Windows (not yet on 17).
+- Not on GitHub yet: the remote has no `checkpoint/4-data-layer` branch as of 15 December.
+- Schema gap to decide: no tables for policy decisions, proposals, customer agreements or escalations/staff claims.
+- Still open for Checkpoint 4: policy evaluator (A3) and departmental services with failure injection (A2).
+
 ## Decisions recorded
 
 - Build and test the durable complaint engine through text before full voice integration.
