@@ -31,6 +31,8 @@ The seven logical roles are Intake, Case Coordinator, Order Investigator, Wareho
 - [Draft policies](docs/POLICIES.md) — explicitly fictional rules for the demonstration store.
 - [Project status](docs/STATUS.md) — completed work, verified environment, decisions, risks, and the exact next action.
 - [Voice feasibility](docs/VOICE_FEASIBILITY.md) — provider research, fair-test protocol, limitations, and pending measurements.
+- [Data layer](docs/DATA_LAYER.md) — PostgreSQL tables, constraints, and deterministic scenarios.
+- [Departmental services](docs/DEPARTMENTAL_SERVICES.md) — least-privilege tools, idempotent actions, failures, and recovery.
 - [Contributor/agent guidance](AGENTS.md) — repository-wide working rules and verification expectations.
 
 ## Development principles
