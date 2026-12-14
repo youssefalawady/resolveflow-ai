@@ -127,3 +127,10 @@ business effect.
 - A replacement shipment is rejected when the order does not contain that SKU in that quantity.
 - Still open: the department roles do not match the roles in `docs/ARCHITECTURE.md`.
 
+## Refund scope
+
+`FinanceDepartment.refund` requires `scope`: `RefundScope.ITEM` (with `order_line_id`, capped at the
+line value) or `RefundScope.ORDER` (without a line, capped at the captured payment). The workflow
+must ask the customer which one they mean; it must not guess. Whether the delivery fee is owed is a
+policy decision (A3), not a finance one.
+

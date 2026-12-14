@@ -25,7 +25,7 @@ from resolveflow_api.departments.capabilities import (
     capabilities_for,
 )
 from resolveflow_api.departments.delivery import DeliveryDepartment
-from resolveflow_api.departments.finance import FinanceDepartment
+from resolveflow_api.departments.finance import FinanceDepartment, RefundScope
 from resolveflow_api.departments.orders import OrderDepartment
 from resolveflow_api.departments.warehouse import WarehouseDepartment
 from resolveflow_api.failures import (
@@ -111,6 +111,7 @@ async def test_refund_is_durable_and_idempotent(
             case_id=ids.case_id,
             payment_id=ids.payment_id,
             order_line_id=ids.line_ids[0],
+            scope=RefundScope.ITEM,
             amount_minor=50_000,
             currency="egp",
             idempotency_key="refund:damaged-item:1",
@@ -121,6 +122,7 @@ async def test_refund_is_durable_and_idempotent(
             case_id=ids.case_id,
             payment_id=ids.payment_id,
             order_line_id=ids.line_ids[0],
+            scope=RefundScope.ITEM,
             amount_minor=50_000,
             currency="EGP",
             idempotency_key="refund:damaged-item:1",
@@ -152,6 +154,7 @@ async def test_same_key_cannot_describe_a_different_refund(
             "role": DepartmentRole.FINANCE,
             "case_id": ids.case_id,
             "payment_id": ids.payment_id,
+            "scope": RefundScope.ORDER,
             "currency": "EGP",
             "idempotency_key": "refund:conflict",
             "authorization": AUTHORIZATION,
@@ -174,6 +177,7 @@ async def test_refund_above_captured_balance_is_a_known_failure(
             case_id=ids.case_id,
             payment_id=ids.payment_id,
             amount_minor=999_999,
+            scope=RefundScope.ORDER,
             currency="EGP",
             idempotency_key="refund:too-large",
             authorization=AUTHORIZATION,
@@ -197,6 +201,7 @@ async def test_refund_rejects_a_line_from_another_order(
             case_id=damaged.case_id,
             payment_id=damaged.payment_id,
             order_line_id=other.line_ids[0],
+            scope=RefundScope.ITEM,
             amount_minor=10_000,
             currency="EGP",
             idempotency_key="refund:wrong-line",
@@ -347,6 +352,7 @@ async def test_timeout_is_retryable_and_records_two_attempts(
             "case_id": ids.case_id,
             "payment_id": ids.payment_id,
             "amount_minor": 10_000,
+            "scope": RefundScope.ORDER,
             "currency": "EGP",
             "idempotency_key": "refund:timeout",
             "authorization": AUTHORIZATION,
@@ -402,6 +408,7 @@ async def test_uncertain_refund_is_reconciled_without_duplicate_effect(
             "case_id": ids.case_id,
             "payment_id": ids.payment_id,
             "amount_minor": 10_000,
+            "scope": RefundScope.ORDER,
             "currency": "EGP",
             "idempotency_key": "refund:uncertain",
             "authorization": AUTHORIZATION,
@@ -432,6 +439,7 @@ async def test_concurrent_duplicate_refund_has_one_effect(
         "case_id": ids.case_id,
         "payment_id": ids.payment_id,
         "amount_minor": 10_000,
+        "scope": RefundScope.ORDER,
         "currency": "EGP",
         "idempotency_key": "refund:concurrent",
         "authorization": AUTHORIZATION,
@@ -475,6 +483,7 @@ async def test_refund_after_a_read_in_the_same_session_cannot_exceed_captured(
         "case_id": ids.case_id,
         "payment_id": ids.payment_id,
         "amount_minor": 100_000,
+        "scope": RefundScope.ORDER,
         "currency": "EGP",
         "authorization": AUTHORIZATION,
     }
@@ -533,6 +542,7 @@ async def test_concurrent_actions_on_one_case_get_consecutive_events(
                 case_id=ids.case_id,
                 payment_id=ids.payment_id,
                 amount_minor=1_000,
+                scope=RefundScope.ORDER,
                 currency="EGP",
                 idempotency_key=key,
                 authorization=AUTHORIZATION,
@@ -568,6 +578,7 @@ async def test_action_status_can_be_queried_by_idempotency_key(
             case_id=ids.case_id,
             payment_id=ids.payment_id,
             amount_minor=1_000,
+            scope=RefundScope.ORDER,
             currency="EGP",
             idempotency_key="refund:status",
             authorization=AUTHORIZATION,
@@ -646,3 +657,44 @@ async def test_replacement_must_match_the_order(
             authorization=AUTHORIZATION,
         )
         assert shipment.error_code == "REPLACEMENT_NOT_IN_ORDER"
+
+
+async def test_item_and_order_refunds_must_say_which_they_are(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ids = scenarios["damaged_item"]
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    async with factory() as session, session.begin():
+        service = FinanceDepartment(session)
+        common = {
+            "role": DepartmentRole.FINANCE,
+            "case_id": ids.case_id,
+            "payment_id": ids.payment_id,
+            "currency": "EGP",
+            "authorization": AUTHORIZATION,
+        }
+        with pytest.raises(ValueError):
+            await service.refund(
+                scope=RefundScope.ITEM, amount_minor=1_000, idempotency_key="a", **common
+            )
+        with pytest.raises(ValueError):
+            await service.refund(
+                scope=RefundScope.ORDER,
+                order_line_id=ids.line_ids[0],
+                amount_minor=1_000,
+                idempotency_key="b",
+                **common,
+            )
+        item = await service.refund(
+            scope=RefundScope.ITEM,
+            order_line_id=ids.line_ids[0],
+            amount_minor=155_000,
+            idempotency_key="c",
+            **common,
+        )
+        order = await service.refund(
+            scope=RefundScope.ORDER, amount_minor=155_000, idempotency_key="d", **common
+        )
+        assert item.error_code == "REFUND_EXCEEDS_LINE_VALUE"
+        assert order.state == ACTION_SUCCEEDED

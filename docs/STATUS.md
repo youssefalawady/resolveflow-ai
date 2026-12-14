@@ -90,6 +90,7 @@ These host observations describe this machine on the date above. The verified co
 - Review on 15 December 2026: fixed `low_stock_replacement` (it had free stock when all scenarios were loaded, and no reservation row), added `onupdate` to `updated_at`, made the case-cascade test delete a case, and made the test fixtures refuse non-`_test` databases. 34 tests, Ruff, strict mypy and `alembic check` pass on PostgreSQL 19 / Windows (not yet on 17).
 - Pushed on 15 December as `checkpoint/4-data-layer`, on top of `setup/voice-feasibility`. No pull request yet.
 - A2 review fixes (15 December): no over-refund or over-reserve after an earlier read in the same session, `case_events` for every action state change, status lookup by idempotency key, replacement must match the order, compensation test. Open: department roles differ from `docs/ARCHITECTURE.md`.
+- Refunds now require an explicit scope (item or whole order). The workflow (stream B) must ask the customer which one; whether the delivery fee is owed stays a policy decision (A3).
 - Schema gap to decide: no tables for policy decisions, proposals, customer agreements or escalations/staff claims.
 - At that branch point, policy evaluation (A3) and departmental services (A2) were open; A2 is completed below.
 
