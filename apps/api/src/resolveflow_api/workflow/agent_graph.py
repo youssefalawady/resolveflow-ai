@@ -21,6 +21,7 @@ from typing import Any, TypedDict
 from uuid import UUID, uuid4
 
 from langgraph.graph import END, START, StateGraph
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from resolveflow_api.agents import events
@@ -45,7 +46,7 @@ from resolveflow_api.domain.case_state import TERMINAL_STATES, CaseState
 from resolveflow_api.domain.complaint_contracts import ComplaintView, Intake
 from resolveflow_api.domain.complaint_store import ComplaintStore
 from resolveflow_api.domain.complaints import ComplaintWorkflow
-from resolveflow_api.models import Case
+from resolveflow_api.models import Case, CaseEvent
 
 SessionFactory = async_sessionmaker[AsyncSession]
 Clock = Callable[[], datetime]
@@ -78,6 +79,29 @@ class AgentOutcome:
     failures: dict[AgentRole, str]
     rounds: tuple[tuple[AgentRole, ...], ...]
     escalation_reason: str | None
+    # Written by code, not by a model, when the escalation role could not write one.
+    handoff_fallback: str | None = None
+
+
+def handoff_fallback(
+    case_number: str,
+    reason: str | None,
+    findings: tuple[Finding, ...],
+    failures: dict[AgentRole, str],
+) -> str:
+    """A plain note for the human, built only from stored facts, never from model text."""
+    lines = [
+        f"Case {case_number} was escalated by the system. Reason: {reason or 'not recorded'}.",
+        "No handoff note could be written automatically. Review the case records directly.",
+    ]
+    if failures:
+        lines.append(
+            "Agent roles that failed: " + ", ".join(f"{r.value} ({c})" for r, c in failures.items())
+        )
+    flagged = [f.role.value for f in findings if f.draft.conflicts]
+    if flagged:
+        lines.append("Roles that reported a conflict: " + ", ".join(flagged))
+    return "\n".join(lines)
 
 
 def _now() -> datetime:
@@ -124,14 +148,33 @@ class AgentWorkflow:
             state = await events.load_agent_state(session, case_id)
         applied = state.reconciliation is not None and state.reconciliation.get("escalated_now")
         reason = state.reconciliation.get("reason") if applied and state.reconciliation else None
+        findings = tuple(stored.finding for stored in state.findings.values())
+        fallback = None
+        if case.state == CaseState.ESCALATED and AgentRole.ESCALATION not in state.findings:
+            async with self.sessions() as session:
+                stopped = await session.scalar(
+                    select(CaseEvent.payload)
+                    .where(
+                        CaseEvent.case_id == case_id, CaseEvent.event_type == "case.transitioned"
+                    )
+                    .order_by(CaseEvent.sequence.desc())
+                    .limit(1)
+                )
+            fallback = handoff_fallback(
+                case.case_number,
+                stopped.get("reason") if stopped else None,
+                findings,
+                state.failures,
+            )
         return AgentOutcome(
             case_id=case_id,
             case_state=CaseState(case.state),
-            findings=tuple(stored.finding for stored in state.findings.values()),
+            findings=findings,
             traces=tuple(stored.trace for stored in state.findings.values()),
             failures=dict(state.failures),
             rounds=tuple(state.plans[number] for number in sorted(state.plans)),
             escalation_reason=reason,
+            handoff_fallback=fallback,
         )
 
     # --- graph ----------------------------------------------------------------------------

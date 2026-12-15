@@ -350,3 +350,31 @@ async def test_a_conflict_on_an_escalated_case_is_not_reported_as_applied(
     # The handoff writer is told why the system stopped.
     seen = scripted.requests_for(ESCALATION)
     assert any("OUTSIDE_WINDOW" in request.input_text for request in seen)
+
+
+async def test_a_failed_handoff_note_is_replaced_by_a_plain_note_from_code(
+    db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds]
+) -> None:
+    old = scenarios["out_of_window_refund"]
+    scripts = happy_scripts()
+    scripts[COORDINATOR] = [pick([])]
+    scripts[ESCALATION] = ["not json"]
+    view, outcome = await workflow(db_engine, ScriptedModel(scripts)).submit_and_review(
+        await customer_ref(db_engine, old), intake(old)
+    )
+    assert outcome.failures == {AgentRole.ESCALATION: "InvalidModelOutput"}
+    assert outcome.handoff_fallback is not None
+    assert "OUTSIDE_WINDOW" in outcome.handoff_fallback
+    assert "escalation (InvalidModelOutput)" in outcome.handoff_fallback
+
+
+async def test_no_fallback_note_when_the_model_wrote_one(
+    db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds]
+) -> None:
+    old = scenarios["out_of_window_refund"]
+    scripts = happy_scripts()
+    scripts[COORDINATOR] = [pick([])]
+    _, outcome = await workflow(db_engine, ScriptedModel(scripts)).submit_and_review(
+        await customer_ref(db_engine, old), intake(old)
+    )
+    assert outcome.handoff_fallback is None
