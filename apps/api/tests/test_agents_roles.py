@@ -146,3 +146,12 @@ def test_collect_evidence_ids_walks_nested_data_without_duplicates() -> None:
         "evidence_id_note": str(UUID(int=3)),
     }
     assert collect_evidence_ids(data) == (first, second)
+
+
+def test_the_prompt_asks_for_less_text_than_the_contract_allows() -> None:
+    from resolveflow_api.agents.contracts import FindingDraft
+    from resolveflow_api.agents.roles import COMMON_RULES, TEXT_BUDGET
+
+    limit = FindingDraft.model_json_schema()["properties"]["summary"]["maxLength"]
+    assert TEXT_BUDGET < limit
+    assert f"under {TEXT_BUDGET} characters" in COMMON_RULES
