@@ -110,6 +110,23 @@ code reads every tool the role may use, sends that data to the model as JSON, an
 the answer as a `FindingDraft`. The model chooses no tools. The application stamps the
 finding's role, case and evidence IDs. Fixed instructions say that customer text is data.
 
+`agents/loop.py` runs an agent that chooses its own read tools. Each turn the model answers one
+`AgentStep`: `call_tool` with a tool name, or `finish` with a `FindingDraft`. The code refuses
+tools outside the role, runs each tool once, requires a read before finishing and stops at a
+step budget (default 4). `agents/roles.py` keeps the older `run_role`, which reads every tool in
+a fixed order, as the building block for the fixed-workflow baseline.
+
+`workflow/agent_graph.py` is the LangGraph review of one case: `plan -> consult -> plan -> ...
+-> reconcile -> handoff`. The coordinator model names roles (`CoordinatorStep`); code keeps
+real, unconsulted ones and stops after three rounds. The chosen roles run concurrently, each
+with its own session and read-only tools, and their results are saved one at a time under the
+case lock as `agent.plan`, `agent.finding`, `agent.role_failed` and `agent.reconciled` events.
+Graph state holds control flow only, so a restart rebuilds from those events and skips finished
+work. `reconcile` is fixed code: a failed role gives `AGENT_FAILURE`, a reported conflict gives
+`AGENT_CONFLICT`, and either escalates the case through the A3 store. Agents can only make a
+case more cautious. They hold no mutation tool, and the A3 workflow still owns agreement,
+refunds, reservations and shipments. Escalated cases get a handoff note from the escalation role.
+
 Role code calls `StructuredLLM.generate(FindingDraft, instructions=..., input_text=...)`.
 Use `FakeModel` for offline tests, or explicitly construct `OpenAIModel` with a
 dedicated async HTTP client, server-side key, and a model supporting strict structured

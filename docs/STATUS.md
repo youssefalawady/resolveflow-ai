@@ -9,6 +9,19 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, B2 agent cooperation (16 December 2026)
+
+- B2.2b: `run_agent` lets a role choose its read tools inside fixed limits.
+- B2.3: specs for warehouse, finance, policy checker and escalation. Intake and the
+  coordinator are not investigators. Free-text intake extraction is not built yet.
+- B2.4-B2.7: coordinator, fixed reconciliation rules, LangGraph graph, concurrent reads,
+  serialized event writes, restart resume and per-role traces (steps, tool calls, latency).
+- Tests use scripted models only. Each rule was broken on purpose and a test failed. No hosted
+  model has been called, so real model behaviour, prompt quality and OpenAI strict-schema
+  acceptance are unverified.
+- Not wired to an HTTP route yet. `AgentWorkflow.submit_and_review` is the entry point.
+- `langgraph==1.3.3` is now a runtime dependency.
+
 ## Checkpoint 6, B2.2 one role agent (16 December 2026)
 
 - `run_role` and the `ORDER_INVESTIGATOR` spec read a role's case-bound tools, call the model

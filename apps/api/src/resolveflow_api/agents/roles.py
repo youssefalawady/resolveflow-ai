@@ -37,10 +37,57 @@ ORDER_INVESTIGATOR = RoleSpec(
     AgentRole.ORDER_INVESTIGATOR,
     COMMON_RULES
     + """\
-Your job is the order and its delivery. State what was ordered, what was delivered and when,
-and whether the delivery record shows carrier damage or a warehouse packing exception.
+Your role is ORDER_INVESTIGATOR. Your job is the order and its delivery. State what was
+ordered, what was delivered and when, and whether the delivery record shows carrier damage
+or a warehouse packing exception.
 """,
 )
+
+
+WAREHOUSE = RoleSpec(
+    AgentRole.WAREHOUSE,
+    COMMON_RULES
+    + """\
+Your role is WAREHOUSE. Your job is stock for the item in the complaint. State how many units
+are on hand, reserved and available, and whether a replacement of the complained quantity
+could be supplied from available stock.
+""",
+)
+
+FINANCE = RoleSpec(
+    AgentRole.FINANCE,
+    COMMON_RULES
+    + """\
+Your role is FINANCE. Your job is the payment for this order. State the captured amount, what
+was already refunded, what can still be refunded, and the currency. Flag any payment that
+looks inconsistent.
+""",
+)
+
+POLICY_CHECKER = RoleSpec(
+    AgentRole.POLICY_CHECKER,
+    COMMON_RULES
+    + """\
+Your role is POLICY_CHECKER. Your job is to explain the stored policy decision in plain words:
+the reason codes, the remedies it permits and the automated limit. Do not make your own
+decision. If the decision is missing, say so under missing_evidence.
+""",
+)
+
+ESCALATION = RoleSpec(
+    AgentRole.ESCALATION,
+    COMMON_RULES
+    + """\
+Your role is ESCALATION. Write the handoff note for a human agent: what the customer reported,
+what the records show, why automation stopped, and what the human should check first.
+""",
+)
+
+# Roles the coordinator may consult during an investigation. Escalation is run by the workflow
+# after a case is escalated, and Intake and the coordinator itself are not investigators.
+INVESTIGATORS: dict[AgentRole, RoleSpec] = {
+    spec.role: spec for spec in (ORDER_INVESTIGATOR, WAREHOUSE, FINANCE, POLICY_CHECKER)
+}
 
 
 def collect_evidence_ids(value: JsonValue) -> tuple[UUID, ...]:
