@@ -100,6 +100,11 @@ covers order and delivery reads. Warehouse reads inventory, finance reads paymen
 policy checker reads the A3 decision, and coordinator and escalation read case and
 evidence. Intake uses the supplied conversation context. A3 owns all mutations.
 
+`agents/case_reads.py` binds those handlers to one stored case. `bind_case_tools(session,
+case_id, role)` fixes the order, SKU and payment from the case itself, so an agent cannot ask
+for another case's records. Handlers read through the A2 department views, hide customer and
+payment-method identifiers, and share one session, so they must not run concurrently on it.
+
 Role code calls `StructuredLLM.generate(FindingDraft, instructions=..., input_text=...)`.
 Use `FakeModel` for offline tests, or explicitly construct `OpenAIModel` with a
 dedicated async HTTP client, server-side key, and a model supporting strict structured

@@ -2,6 +2,14 @@
 
 Last updated: **25 November 2026**
 
+## Checkpoint 6, B2.1 case-bound reads (15 December 2026)
+
+- `bind_case_tools` gives each role read handlers fixed to one case. Seven tests cover each
+  role's reads, isolation between two cases, the line-specific inventory read, hidden customer
+  fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
+  them fail, so they do detect leaks.
+- Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+
 ## Checkpoint 6, B1 agent foundations (15 December 2026)
 
 - Versioned findings carry application-stamped provenance. Proposals and policy
