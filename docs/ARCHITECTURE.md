@@ -86,6 +86,27 @@ Logical roles:
 
 Roles exchange validated findings; they do not pass free-form text as business authority. Multiple roles may use one underlying model while retaining separate prompts, allowed schemas, and tool registries.
 
+### Agent foundation (B1)
+
+`agents/contracts.py` defines `FindingDraft` for model output and `Finding` for a
+versioned record. The coordinator supplies the role, case, and IDs of evidence it
+actually read. Policy decisions and offers use the existing A3 `Decision`, `Offer`,
+and `Proposal` types. Treat a draft's suggested remedy as advisory.
+
+For each role, the coordinator constructs `RoleTools(role, handlers)` with async,
+read-only handlers already bound to the current case or trusted evidence. It exposes
+only `available` tool names and dispatches through `call(name)`. Order investigation
+covers order and delivery reads. Warehouse reads inventory, finance reads payment,
+policy checker reads the A3 decision, and coordinator and escalation read case and
+evidence. Intake uses the supplied conversation context. A3 owns all mutations.
+
+Role code calls `StructuredLLM.generate(FindingDraft, instructions=..., input_text=...)`.
+Use `FakeModel` for offline tests, or explicitly construct `OpenAIModel` with a
+dedicated async HTTP client, server-side key, and a model supporting strict structured
+outputs. Pass only the case context the role needs. Generation validates responses
+locally and retries transient provider errors or timeouts with bounded attempts.
+Refusals and invalid responses return typed errors for the coordinator to handle.
+
 ### Demo text complaint API
 
 Use `X-Demo-Customer-Ref` with a seeded customer reference. This identity shortcut
