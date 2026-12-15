@@ -122,7 +122,8 @@ class AgentWorkflow:
             if case is None:
                 raise LookupError("Case not found.")
             state = await events.load_agent_state(session, case_id)
-        reason = state.reconciliation.get("reason") if state.reconciliation else None
+        applied = state.reconciliation is not None and state.reconciliation.get("escalated_now")
+        reason = state.reconciliation.get("reason") if applied and state.reconciliation else None
         return AgentOutcome(
             case_id=case_id,
             case_state=CaseState(case.state),

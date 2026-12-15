@@ -104,9 +104,18 @@ async def case_read_handlers(session: AsyncSession, case_id: UUID) -> dict[ReadT
         current = await session.get(Case, case_id, populate_existing=True)
         if current is None:
             raise CaseReadError("Case not found.")
+        stopped = None
+        if current.state == "ESCALATED":
+            stopped = await session.scalar(
+                select(CaseEvent.payload)
+                .where(CaseEvent.case_id == case_id, CaseEvent.event_type == "case.transitioned")
+                .order_by(CaseEvent.sequence.desc())
+                .limit(1)
+            )
         return to_json(
             {
                 "case": {
+                    "escalation_reason": stopped.get("reason") if stopped else None,
                     "case_id": current.id,
                     "case_number": current.case_number,
                     "state": current.state,

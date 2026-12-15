@@ -332,3 +332,21 @@ async def test_a_case_the_engine_already_escalated_gets_a_handoff_note_only(
     async with sessions(db_engine)() as session:
         case = await session.get(Case, view.case_id)
     assert case is not None and case.state_version == view.state_version
+
+
+async def test_a_conflict_on_an_escalated_case_is_not_reported_as_applied(
+    db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds]
+) -> None:
+    old = scenarios["out_of_window_refund"]
+    scripts = happy_scripts()
+    scripts[COORDINATOR] = [pick(["finance"]), pick([])]
+    scripts[FINANCE] = [call("finance.payment.read"), finish("x", conflicts=("A mismatch",))]
+    scripted = ScriptedModel(scripts)
+    view, outcome = await workflow(db_engine, scripted).submit_and_review(
+        await customer_ref(db_engine, old), intake(old)
+    )
+    assert outcome.escalation_reason is None
+    assert view.escalation_reason == "OUTSIDE_WINDOW"
+    # The handoff writer is told why the system stopped.
+    seen = scripted.requests_for(ESCALATION)
+    assert any("OUTSIDE_WINDOW" in request.input_text for request in seen)
