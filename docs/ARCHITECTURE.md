@@ -86,6 +86,29 @@ Logical roles:
 
 Roles exchange validated findings; they do not pass free-form text as business authority. Multiple roles may use one underlying model while retaining separate prompts, allowed schemas, and tool registries.
 
+### Demo text complaint API
+
+Use `X-Demo-Customer-Ref` with a seeded customer reference. This identity shortcut
+is available in development and test environments.
+
+| Method and path | Contract |
+|---|---|
+| `POST /complaints` | Submit `order_number`, `order_confirmed: true`, `issue_type`, `text`, optional `language` and `human_requested`. Item issues require `line_number` and `quantity`. |
+| `GET /complaints/{case_id}` | Read the phase, state version, decision, proposals and escalation reason. |
+| `POST /complaints/{case_id}/continue` | Send `expected_version` and `kind`. Use `agree` with a `proposal_id`, `advance` to run or resume an agreed remedy, or `request_human` to escalate. |
+
+For the damaged scenario, the seeded identifiers are `CUST-DAMAGED-ITEM` and
+`ORD-DAMAGED-ITEM`, with line 1 and quantity 1. The policy uses UTC dates and the
+API wall clock. Time-dependent tests use the seed scenario clock.
+
+Decisions, exact proposal terms and customer agreement persist as immutable events
+with case-scoped references. A2 action records reuse the agreed proposal and the
+original decision ID. The application rechecks payment, evidence and stock before
+starting a business mutation. A replacement keeps the reservation while the shipment
+outcome is unknown, and records a separate release action on known shipment failure.
+The API uses the original order delivery as the incident reference. Cases requiring
+split-parcel evidence or uncertain return terms go to human review.
+
 ## Workflow and states
 
 Top-level phases are `INTAKE`, `INVESTIGATE`, `RECONCILE`, `PROPOSE`, `AWAITING_AGREEMENT`, `EXECUTE`, `RESOLVED`, and `ESCALATED`. `FAILED_RETRYABLE` or waiting states may exist internally, but failure must not erase the last durable phase.
