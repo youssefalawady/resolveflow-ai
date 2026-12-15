@@ -29,8 +29,12 @@ def issue_fingerprint(
     if not incident:
         raise ValueError("an incident reference is required")
     payload = [
-        FINGERPRINT_VERSION, str(order_id), str(order_line_id) if order_line_id else None,
-        quantity, normalize_reference(issue_type), incident,
+        FINGERPRINT_VERSION,
+        str(order_id),
+        str(order_line_id) if order_line_id else None,
+        quantity,
+        normalize_reference(issue_type),
+        incident,
     ]
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return f"v{FINGERPRINT_VERSION}:{hashlib.sha256(encoded).hexdigest()}"

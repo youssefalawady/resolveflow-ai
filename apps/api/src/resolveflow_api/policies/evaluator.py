@@ -55,14 +55,22 @@ def parse_policy(source: str) -> Policy:
 
 @lru_cache(maxsize=1)
 def load_policy() -> Policy:
-    return parse_policy(files(__package__ or "resolveflow_api.policies").joinpath(
-        "draft-v1.yaml"
-    ).read_text(encoding="utf-8"))
+    return parse_policy(
+        files(__package__ or "resolveflow_api.policies")
+        .joinpath("draft-v1.yaml")
+        .read_text(encoding="utf-8")
+    )
 
 
 IssueType = Literal[
-    "damaged", "missing_item", "wrong_item", "late", "undelivered",
-    "refund_request", "duplicate_charge", "other",
+    "damaged",
+    "missing_item",
+    "wrong_item",
+    "late",
+    "undelivered",
+    "refund_request",
+    "duplicate_charge",
+    "other",
 ]
 
 
@@ -103,8 +111,12 @@ class Facts(PolicyModel):
     @model_validator(mode="after")
     def validate_times(self) -> Self:
         times = (
-            self.now, self.reported_at, self.promised_at, self.delivered_at,
-            self.tracking_at, self.estimated_at,
+            self.now,
+            self.reported_at,
+            self.promised_at,
+            self.delivered_at,
+            self.tracking_at,
+            self.estimated_at,
         )
         if any(value is not None and value.utcoffset() is None for value in times):
             raise ValueError("policy timestamps must include a time zone")
@@ -187,7 +199,8 @@ def evaluate(facts: Facts, policy: Policy) -> Decision:
         tracking_is_credible = (
             facts.tracking_at is not None
             and facts.now - timedelta(hours=policy.tracking_fresh_hours)
-            <= facts.tracking_at <= facts.now
+            <= facts.tracking_at
+            <= facts.now
             and facts.estimated_at is not None
             and facts.now <= facts.estimated_at <= facts.now + timedelta(days=policy.near_term_days)
         )
@@ -216,8 +229,7 @@ def evaluate(facts: Facts, policy: Policy) -> Decision:
         return result("OVER_AUTOMATED_LIMIT", escalate=True)
     remedies = []
     if (
-        issue != "refund_request"
-        and facts.stock_available
+        facts.stock_available
         and facts.shipping_supported
         and remedy_value <= policy.replacement_limit_minor
     ):

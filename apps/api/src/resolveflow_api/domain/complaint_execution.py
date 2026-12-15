@@ -28,20 +28,27 @@ def make_proposal(issue: CaseIssue, snapshot: Investigation, remedy: Remedy) -> 
         proposal_id=uuid4(),
         remedy=remedy,
         amount_minor=(
-            facts.delivery_fee_minor if remedy == Remedy.DELIVERY_FEE_REFUND
-            else facts.affected_value_minor if item else 0
+            facts.delivery_fee_minor
+            if remedy == Remedy.DELIVERY_FEE_REFUND
+            else facts.affected_value_minor
+            if item
+            else 0
         ),
         currency=facts.currency,
         order_line_id=issue.order_line_id if item else None,
         quantity=issue.quantity if item else None,
         payment_id=payment.id if payment is not None and remedy in REFUNDS else None,
         destination_masked=(
-            payment.method_masked if payment is not None and remedy in REFUNDS
-            else "original order address" if remedy == Remedy.REPLACEMENT else ""
+            payment.method_masked
+            if payment is not None and remedy in REFUNDS
+            else "original order address"
+            if remedy == Remedy.REPLACEMENT
+            else ""
         ),
         estimated_delivery_at=(
             facts.estimated_at.isoformat()
-            if remedy == Remedy.STATUS_UPDATE and facts.estimated_at else None
+            if remedy == Remedy.STATUS_UPDATE and facts.estimated_at
+            else None
         ),
     )
 
@@ -54,12 +61,19 @@ def reservation_id(action: ActionOutcome) -> UUID:
 
 
 async def compensate(
-    store: ComplaintStore, case: Case, warehouse: WarehouseDepartment,
-    reserve: ActionOutcome, key: str, authorization: MutationAuthorization,
+    store: ComplaintStore,
+    case: Case,
+    warehouse: WarehouseDepartment,
+    reserve: ActionOutcome,
+    key: str,
+    authorization: MutationAuthorization,
 ) -> None:
     result = await warehouse.release(
-        DepartmentRole.WAREHOUSE, case_id=case.id, reservation_id=reservation_id(reserve),
-        idempotency_key=f"{key}:release", authorization=authorization,
+        DepartmentRole.WAREHOUSE,
+        case_id=case.id,
+        reservation_id=reservation_id(reserve),
+        idempotency_key=f"{key}:release",
+        authorization=authorization,
         compensates_action_id=reserve.action_id,
     )
     if result.state == "SUCCEEDED":
@@ -69,8 +83,13 @@ async def compensate(
 
 
 async def execute_remedy(
-    store: ComplaintStore, case: Case, issue: CaseIssue, proposal: Proposal,
-    agreement: Agreement, policy: Policy, failures: FailureInjector,
+    store: ComplaintStore,
+    case: Case,
+    issue: CaseIssue,
+    proposal: Proposal,
+    agreement: Agreement,
+    policy: Policy,
+    failures: FailureInjector,
 ) -> None:
     session = store.session
     order_row = await session.scalar(
@@ -102,14 +121,24 @@ async def execute_remedy(
     recovering_reserve = reserve is not None and reserve.state == "OUTCOME_UNKNOWN"
     if not recovering_effect and not recovering_reserve:
         snapshot = await investigate(
-            session, case, issue, order, line, now=store.now,
+            session,
+            case,
+            issue,
+            order,
+            line,
+            now=store.now,
             waiver_skus=policy.demo_damage_waiver_skus,
             own_reserved=(issue.quantity or 0) if reserved else 0,
         )
         decision = evaluate(snapshot.facts, policy)
-        await store.append(case, "case.policy_rechecked", {
-            "decision": decision.model_dump(mode="json"), "evidence_id": str(snapshot.evidence_id),
-        })
+        await store.append(
+            case,
+            "case.policy_rechecked",
+            {
+                "decision": decision.model_dump(mode="json"),
+                "evidence_id": str(snapshot.evidence_id),
+            },
+        )
         refreshed = make_proposal(issue, snapshot, proposal.remedy)
         fields = {"proposal_id"}
         if proposal.remedy not in decision.permitted_remedies or (
@@ -124,8 +153,12 @@ async def execute_remedy(
 
     if replacement and line is not None and proposal.quantity is not None:
         reserve = await warehouse.reserve(
-            DepartmentRole.WAREHOUSE, case_id=case.id, sku=line.sku, quantity=proposal.quantity,
-            idempotency_key=f"{key}:reserve", authorization=authorization,
+            DepartmentRole.WAREHOUSE,
+            case_id=case.id,
+            sku=line.sku,
+            quantity=proposal.quantity,
+            idempotency_key=f"{key}:reserve",
+            authorization=authorization,
         )
         if reserve.state == "FAILED_KNOWN":
             await store.escalate(case, reserve.error_code or "RESERVATION_FAILED")
@@ -133,21 +166,32 @@ async def execute_remedy(
             return
 
         outcome = await DeliveryDepartment(session, failures=failures).create_replacement_shipment(
-            DepartmentRole.DELIVERY, case_id=case.id, order_id=order.id,
-            reservation_id=reservation_id(reserve), idempotency_key=effect_key,
+            DepartmentRole.DELIVERY,
+            case_id=case.id,
+            order_id=order.id,
+            reservation_id=reservation_id(reserve),
+            idempotency_key=effect_key,
             authorization=authorization,
         )
         if outcome.state == "FAILED_KNOWN":
-            await store.append(case, "case.replacement_aborted", {
-                "reason": outcome.error_code or "SHIPMENT_FAILED",
-            })
+            await store.append(
+                case,
+                "case.replacement_aborted",
+                {
+                    "reason": outcome.error_code or "SHIPMENT_FAILED",
+                },
+            )
             await compensate(store, case, warehouse, reserve, key, authorization)
             return
     elif proposal.remedy in REFUNDS and proposal.payment_id is not None:
         outcome = await FinanceDepartment(session, failures=failures).refund(
-            DepartmentRole.FINANCE, case_id=case.id, payment_id=proposal.payment_id,
-            amount_minor=proposal.amount_minor, currency=proposal.currency,
-            order_line_id=proposal.order_line_id, idempotency_key=effect_key,
+            DepartmentRole.FINANCE,
+            case_id=case.id,
+            payment_id=proposal.payment_id,
+            amount_minor=proposal.amount_minor,
+            currency=proposal.currency,
+            order_line_id=proposal.order_line_id,
+            idempotency_key=effect_key,
             authorization=authorization,
         )
     else:

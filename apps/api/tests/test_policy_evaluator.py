@@ -30,9 +30,14 @@ def facts(**changes: object) -> Facts:
     return Facts.model_validate(payload | changes)
 
 
-@pytest.mark.parametrize(("issue", "boundary"), [
-    ("damaged", 14), ("missing_item", 7), ("wrong_item", 14),
-])
+@pytest.mark.parametrize(
+    ("issue", "boundary"),
+    [
+        ("damaged", 14),
+        ("missing_item", 7),
+        ("wrong_item", 14),
+    ],
+)
 def test_report_windows(issue: str, boundary: int) -> None:
     policy = load_policy()
     accepted = evaluate(
@@ -45,15 +50,18 @@ def test_report_windows(issue: str, boundary: int) -> None:
     assert expired.escalates and expired.reason_codes == ("OUTSIDE_WINDOW",)
 
 
-@pytest.mark.parametrize(("changes", "reason"), [
-    ({"conflict": True}, "CONFLICTING_EVIDENCE"),
-    ({"human_requested": True}, "HUMAN_REQUESTED"),
-    ({"supporting_evidence": False}, "INSUFFICIENT_EVIDENCE"),
-    ({"return_waived": False}, "RETURN_REVIEW_REQUIRED"),
-    ({"affected_value_minor": 200001}, "OVER_AUTOMATED_LIMIT"),
-    ({"goodwill_requested": True}, "GOODWILL_REVIEW_REQUIRED"),
-    ({"prior_remedy": True}, "PRIOR_REMEDY_REVIEW"),
-])
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"conflict": True}, "CONFLICTING_EVIDENCE"),
+        ({"human_requested": True}, "HUMAN_REQUESTED"),
+        ({"supporting_evidence": False}, "INSUFFICIENT_EVIDENCE"),
+        ({"return_waived": False}, "RETURN_REVIEW_REQUIRED"),
+        ({"affected_value_minor": 200001}, "OVER_AUTOMATED_LIMIT"),
+        ({"goodwill_requested": True}, "GOODWILL_REVIEW_REQUIRED"),
+        ({"prior_remedy": True}, "PRIOR_REMEDY_REVIEW"),
+    ],
+)
 def test_escalation(changes: dict[str, object], reason: str) -> None:
     decision = evaluate(facts(**changes), load_policy())
     assert decision.escalates and not decision.permitted_remedies
@@ -68,23 +76,39 @@ def test_low_stock_and_exact_limit() -> None:
     assert decision.permitted_remedies == (Remedy.REFUND,)
 
 
-@pytest.mark.parametrize(("days", "status", "expected"), [
-    (1, "IN_TRANSIT", (Remedy.STATUS_UPDATE,)),
-    (2, "IN_TRANSIT", (Remedy.DELIVERY_FEE_REFUND, Remedy.STATUS_UPDATE)),
-    (7, "LOST", (Remedy.REPLACEMENT, Remedy.REFUND)),
-])
+@pytest.mark.parametrize(
+    ("days", "status", "expected"),
+    [
+        (1, "IN_TRANSIT", (Remedy.STATUS_UPDATE,)),
+        (2, "IN_TRANSIT", (Remedy.DELIVERY_FEE_REFUND, Remedy.STATUS_UPDATE)),
+        (7, "LOST", (Remedy.REPLACEMENT, Remedy.REFUND)),
+    ],
+)
 def test_late_and_lost(days: int, status: str, expected: tuple[Remedy, ...]) -> None:
-    decision = evaluate(facts(
-        issue_type="late" if status == "IN_TRANSIT" else "undelivered",
-        promised_at=NOW - timedelta(days=days), delivery_status=status, delivered_at=None,
-        delivery_fee_minor=5000, tracking_at=NOW, estimated_at=NOW + timedelta(days=1),
-    ), load_policy())
+    decision = evaluate(
+        facts(
+            issue_type="late" if status == "IN_TRANSIT" else "undelivered",
+            promised_at=NOW - timedelta(days=days),
+            delivery_status=status,
+            delivered_at=None,
+            delivery_fee_minor=5000,
+            tracking_at=NOW,
+            estimated_at=NOW + timedelta(days=1),
+        ),
+        load_policy(),
+    )
     assert decision.permitted_remedies == expected
 
 
-@pytest.mark.parametrize("changes", [
-    {"late_fee_days": True}, {"late_fee_days": 7}, {"currency": "egp"}, {"unexpected": 1},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"late_fee_days": True},
+        {"late_fee_days": 7},
+        {"currency": "egp"},
+        {"unexpected": 1},
+    ],
+)
 def test_invalid_policy(changes: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         parse_policy(json.dumps(load_policy().model_dump(mode="json") | changes))

@@ -92,20 +92,31 @@ class ComplaintStore:
         )
         case.state = target
         case.updated_at = self.now
-        await self.append(case, "case.transitioned", {
-            "from": previous,
-            "to": target,
-            "state_version": case.state_version,
-            **(payload or {}),
-        })
+        await self.append(
+            case,
+            "case.transitioned",
+            {
+                "from": previous,
+                "to": target,
+                "state_version": case.state_version,
+                **(payload or {}),
+            },
+        )
 
     async def move(self, case: Case, target: CaseState) -> None:
         await self.transition(case, target, expected_version=case.state_version)
 
     async def escalate(self, case: Case, reason: str, *evidence_ids: str) -> None:
-        priority = "normal" if reason in {
-            "INSUFFICIENT_EVIDENCE", "DELIVERY_EVIDENCE_REQUIRED", "UNSUPPORTED_ISSUE",
-        } else "high"
+        priority = (
+            "normal"
+            if reason
+            in {
+                "INSUFFICIENT_EVIDENCE",
+                "DELIVERY_EVIDENCE_REQUIRED",
+                "UNSUPPORTED_ISSUE",
+            }
+            else "high"
+        )
         await self.transition(
             case,
             CaseState.ESCALATED,

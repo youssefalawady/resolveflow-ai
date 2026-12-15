@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.actions import params_hash
@@ -53,7 +53,8 @@ async def investigate(
 
     inventory = (
         await WarehouseDepartment(session).get_inventory(DepartmentRole.WAREHOUSE, sku=line.sku)
-        if line is not None else None
+        if line is not None
+        else None
     )
     quantity = issue.quantity or 0
     prior_case_action = await session.scalar(
@@ -63,7 +64,8 @@ async def investigate(
             CaseIssue.order_id == order.id,
             CaseIssue.case_id != case.id,
             or_(CaseIssue.order_line_id == issue.order_line_id, CaseIssue.order_line_id.is_(None))
-            if issue.order_line_id is not None else True,
+            if issue.order_line_id is not None
+            else true(),
             Action.action_type.in_(("refund", "create_shipment", "reserve_stock")),
             Action.state.in_(("PLANNED", "IN_PROGRESS", "SUCCEEDED", "OUTCOME_UNKNOWN")),
         )
@@ -76,7 +78,8 @@ async def investigate(
             .where(
                 Refund.payment_id == payment.id,
                 or_(Refund.order_line_id == line.id, Refund.order_line_id.is_(None))
-                if line is not None else True,
+                if line is not None
+                else true(),
             )
             .limit(1)
         )
@@ -91,9 +94,7 @@ async def investigate(
 
     # The data model describes one delivery per order. Split/uncertain deliveries require review.
     delivery_status = delivery.status if delivery else "PENDING"
-    normalized_status = cast(
-        Literal["PENDING", "IN_TRANSIT", "DELIVERED", "LOST"], delivery_status
-    )
+    normalized_status = cast(Literal["PENDING", "IN_TRANSIT", "DELIVERED", "LOST"], delivery_status)
     conflict = (
         len(payment_ids) > 1
         or (len(payment_ids) == 1 and payment is None)
@@ -101,7 +102,8 @@ async def investigate(
         or (
             issue.issue_type == "damaged"
             and delivery_status == "DELIVERED"
-            and line is not None and line.delivered_quantity < quantity
+            and line is not None
+            and line.delivered_quantity < quantity
         )
     )
     facts = Facts(
@@ -126,13 +128,17 @@ async def investigate(
         stock_available=inventory is not None and inventory.available + own_reserved >= quantity,
         shipping_supported=delivery is not None and delivery.address_confirmed,
         return_waived=(
-            issue.issue_type == "damaged" and damage and line is not None and line.sku in waiver_skus
+            issue.issue_type == "damaged"
+            and damage
+            and line is not None
+            and line.sku in waiver_skus
         ),
         parcel_in_transit=delivery_status == "IN_TRANSIT",
     )
     payload = facts.model_dump(mode="json")
     payload["sources"] = {
-        "order_id": str(order.id), "payment_id": str(payment.id) if payment else None,
+        "order_id": str(order.id),
+        "payment_id": str(payment.id) if payment else None,
         "sku": line.sku if line else None,
     }
     content_hash = params_hash(payload)

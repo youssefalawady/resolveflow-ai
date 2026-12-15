@@ -9,14 +9,10 @@ versioned fictional YAML policy, typed deterministic decisions, auditable case
 transitions, versioned issue deduplication and a text API connected to the A1 database
 and A2 services. The local archive includes this work.
 
-- Passed Python syntax compilation, policy package metadata checks and direct state machine
-  and fingerprint smoke checks under the available Python 3.11.3 runtime.
-- The supported Python 3.12 runtime, Docker and project dependencies were unavailable.
-  Ruff, strict mypy, pytest, PostgreSQL migrations and end-to-end tests remain unverified.
+- Verified on 15 December on Windows with Python 3.12 and PostgreSQL 19: 86 backend tests, Ruff, format, strict mypy and `alembic check` pass, and the five seeded scenarios run end to end. CI covers PostgreSQL 17.
 - The demo sends unsupported return terms and goodwill requests to human review. The policy
   explicitly lists the two seeded carrier-damaged SKUs with waived returns.
-- Next A3 checkpoint is running the repository's backend checks against a disposable
-  PostgreSQL database.
+- Demo risk: the seeds use a fixed clock (15 December 2026) but the API uses the real time, so tracking freshness and complaint windows drift. Re-base the seeds before the demo.
 
 ## Voice checkpoint
 

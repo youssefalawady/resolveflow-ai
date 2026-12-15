@@ -13,7 +13,14 @@ from resolveflow_api.departments.capabilities import DepartmentRole
 from resolveflow_api.departments.orders import OrderDepartment
 from resolveflow_api.domain.case_state import TERMINAL_STATES, CaseConflict, CaseState
 from resolveflow_api.domain.complaint_contracts import (
-    Agree, Agreement, ComplaintView, ContinueComplaint, Intake, Offer, Proposal, RequestHuman,
+    Agree,
+    Agreement,
+    ComplaintView,
+    ContinueComplaint,
+    Intake,
+    Offer,
+    Proposal,
+    RequestHuman,
 )
 from resolveflow_api.domain.complaint_execution import execute_remedy, make_proposal
 from resolveflow_api.domain.complaint_investigation import investigate
@@ -74,20 +81,33 @@ class ComplaintWorkflow:
         if intake.issue_type == "late" and line is not None:
             raise ComplaintInputError("Report late delivery against the whole order.")
         fingerprint = issue_fingerprint(
-            order_id=order.id, order_line_id=line.id if line else None, quantity=intake.quantity,
-            issue_type=intake.issue_type, incident_reference="original-order-delivery",
+            order_id=order.id,
+            order_line_id=line.id if line else None,
+            quantity=intake.quantity,
+            issue_type=intake.issue_type,
+            incident_reference="original-order-delivery",
         )
         case_id = uuid4()
         case = Case(
-            id=case_id, case_number=f"CASE-{case_id.hex}", customer_id=order.customer_id,
-            order_id=order.id, state=CaseState.INTAKE, state_version=1, language=intake.language,
-            policy_version=self.policy.version, created_at=self.now, updated_at=self.now,
+            id=case_id,
+            case_number=f"CASE-{case_id.hex}",
+            customer_id=order.customer_id,
+            order_id=order.id,
+            state=CaseState.INTAKE,
+            state_version=1,
+            language=intake.language,
+            policy_version=self.policy.version,
+            created_at=self.now,
+            updated_at=self.now,
         )
         self.session.add(case)
         await self.session.flush()
         statement = (
-            insert(CaseIssue).values(
-                case_id=case.id, order_id=order.id, order_line_id=line.id if line else None,
+            insert(CaseIssue)
+            .values(
+                case_id=case.id,
+                order_id=order.id,
+                order_line_id=line.id if line else None,
                 issue_type=intake.issue_type,
                 quantity=intake.quantity,
                 issue_fingerprint=fingerprint,
@@ -100,42 +120,69 @@ class ComplaintWorkflow:
         )
         if await self.session.scalar(statement) is None:
             await self.session.delete(case)
-            winner = (await self.session.execute(
-                select(CaseIssue).where(CaseIssue.issue_fingerprint == fingerprint)
-            )).scalar_one()
+            winner = (
+                await self.session.execute(
+                    select(CaseIssue).where(CaseIssue.issue_fingerprint == fingerprint)
+                )
+            ).scalar_one()
             case = await self.store.get_case(winner.case_id, customer_ref, lock=True)
-            await self.store.append(case, "complaint.duplicate_submitted", {
-                "issue_fingerprint": fingerprint,
-            }, customer=True)
+            await self.store.append(
+                case,
+                "complaint.duplicate_submitted",
+                {
+                    "issue_fingerprint": fingerprint,
+                },
+                customer=True,
+            )
             if intake.human_requested and case.state not in TERMINAL_STATES:
                 await self.request_human(case)
             return await self.view(case, winner, duplicate=True)
 
         issue = await self.store.get_issue(case.id)
-        await self.store.append(case, "complaint.submitted", {
-            "issue_id": str(issue.id), "issue_fingerprint": fingerprint, "order_confirmed": True,
-        }, customer=True)
+        await self.store.append(
+            case,
+            "complaint.submitted",
+            {
+                "issue_id": str(issue.id),
+                "issue_fingerprint": fingerprint,
+                "order_confirmed": True,
+            },
+            customer=True,
+        )
         if intake.human_requested:
             await self.request_human(case)
             return await self.view(case, issue)
 
         await self.store.move(case, CaseState.INVESTIGATE)
         snapshot = await investigate(
-            self.session, case, issue, order, line, now=self.now,
+            self.session,
+            case,
+            issue,
+            order,
+            line,
+            now=self.now,
             waiver_skus=self.policy.demo_damage_waiver_skus,
         )
         await self.store.move(case, CaseState.RECONCILE)
         decision = evaluate(snapshot.facts, self.policy)
-        event = await self.store.append(case, "case.policy_evaluated", {
-            "decision": decision.model_dump(mode="json"), "evidence_id": str(snapshot.evidence_id),
-        })
+        event = await self.store.append(
+            case,
+            "case.policy_evaluated",
+            {
+                "decision": decision.model_dump(mode="json"),
+                "evidence_id": str(snapshot.evidence_id),
+            },
+        )
         if decision.escalates:
             await self.store.escalate(case, decision.reason_codes[0], str(snapshot.evidence_id))
         else:
             await self.store.move(case, CaseState.PROPOSE)
-            offer = Offer(decision_id=event.id, proposals=tuple(
-                make_proposal(issue, snapshot, remedy) for remedy in decision.permitted_remedies
-            ))
+            offer = Offer(
+                decision_id=event.id,
+                proposals=tuple(
+                    make_proposal(issue, snapshot, remedy) for remedy in decision.permitted_remedies
+                ),
+            )
             await self.store.append(case, "case.proposals", offer.model_dump(mode="json"))
             await self.store.move(
                 case, CaseState.AWAITING_AGREEMENT if decision.eligible else CaseState.RESOLVED
@@ -212,14 +259,19 @@ class ComplaintWorkflow:
         state = CaseState(case.state)
         escalation = (
             await self.store.latest(case, "case.transitioned")
-            if state == CaseState.ESCALATED else None
+            if state == CaseState.ESCALATED
+            else None
         )
         message = MESSAGES.get(state, ("Complaint received.", "استلمنا شكوتك."))
         return ComplaintView(
-            case_id=case.id, state=state, state_version=case.state_version,
-            issue_fingerprint=issue.issue_fingerprint, duplicate=duplicate,
+            case_id=case.id,
+            state=state,
+            state_version=case.state_version,
+            issue_fingerprint=issue.issue_fingerprint,
+            duplicate=duplicate,
             decision=Decision.model_validate_json(json.dumps(policy.payload["decision"]))
-            if policy is not None else None,
+            if policy is not None
+            else None,
             proposals=Offer.model_validate(offer.payload).proposals if offer is not None else (),
             escalation_reason=str(escalation.payload["reason"]) if escalation else None,
             language=cast(Literal["ar", "en"], case.language),

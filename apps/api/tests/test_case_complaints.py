@@ -23,14 +23,21 @@ def test_fingerprint_normalizes_incident_and_distinguishes_issues() -> None:
     assert first != issue_fingerprint(
         **args, issue_type="missing_item", incident_reference="parcel 12"
     )
-    assert first != issue_fingerprint(
-        **args, issue_type="damaged", incident_reference="parcel 13"
-    )
+    assert first != issue_fingerprint(**args, issue_type="damaged", incident_reference="parcel 13")
 
 
-@pytest.mark.parametrize("state", [state for state in CaseState if state.value not in {
-    "RESOLVED", "ESCALATED",
-}])
+@pytest.mark.parametrize(
+    "state",
+    [
+        state
+        for state in CaseState
+        if state.value
+        not in {
+            "RESOLVED",
+            "ESCALATED",
+        }
+    ],
+)
 def test_escalation_and_stale_versions(state: CaseState) -> None:
     assert next_version(state, CaseState.ESCALATED, actual_version=1, expected_version=1) == 2
     with pytest.raises(CaseConflict):
@@ -54,7 +61,10 @@ def test_case_cannot_skip_to_execution_or_leave_terminal() -> None:
     ],
 )
 async def test_concurrent_intake_and_resume(
-    db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds], remedy: str, mode: FailureMode | None,
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+    remedy: str,
+    mode: FailureMode | None,
 ) -> None:
     scenario = scenarios["damaged_item"]
     sessions = async_sessionmaker(db_engine, expire_on_commit=False)
@@ -65,8 +75,12 @@ async def test_concurrent_intake_and_resume(
     assert customer_ref is not None
     intake = Intake(
         order_number=scenario.order_number.lower(),
-        order_confirmed=True, issue_type="damaged", line_number=1, quantity=1,
-        text="السماعة damaged", language="ar",
+        order_confirmed=True,
+        issue_type="damaged",
+        line_number=1,
+        quantity=1,
+        text="السماعة damaged",
+        language="ar",
     )
 
     async def submit() -> None:
@@ -88,9 +102,11 @@ async def test_concurrent_intake_and_resume(
         assert distinct.case_id != first.case_id
     async with sessions.begin() as session:
         agreed = await ComplaintWorkflow(session, SCENARIO_NOW).continue_case(
-            first.case_id, customer_ref,
+            first.case_id,
+            customer_ref,
             Agree(
-                kind="agree", proposal_id=proposal.proposal_id,
+                kind="agree",
+                proposal_id=proposal.proposal_id,
                 expected_version=first.state_version,
             ),
         )
@@ -118,9 +134,7 @@ async def test_concurrent_intake_and_resume(
             assert result.escalation_reason == "REPLACEMENT_ABORTED_STOCK_RELEASED"
             assert count == 0
             reservation_status = await session.scalar(
-                select(StockReservation.status).where(
-                    StockReservation.case_id == first.case_id
-                )
+                select(StockReservation.status).where(StockReservation.case_id == first.case_id)
             )
             assert reservation_status == "RELEASED"
         else:

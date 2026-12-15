@@ -45,7 +45,11 @@ def complaint_error(error: ComplaintNotFound | ComplaintInputError | CaseConflic
 
 @router.post("", status_code=201)
 async def submit_complaint(
-    intake: Intake, response: Response, customer_ref: CustomerRef, session: Session, now: Clock,
+    intake: Intake,
+    response: Response,
+    customer_ref: CustomerRef,
+    session: Session,
+    now: Clock,
 ) -> ComplaintView:
     try:
         async with session.begin():
@@ -59,7 +63,10 @@ async def submit_complaint(
 
 @router.get("/{case_id}")
 async def get_complaint(
-    case_id: UUID, customer_ref: CustomerRef, session: Session, now: Clock,
+    case_id: UUID,
+    customer_ref: CustomerRef,
+    session: Session,
+    now: Clock,
 ) -> ComplaintView:
     try:
         async with session.begin():
