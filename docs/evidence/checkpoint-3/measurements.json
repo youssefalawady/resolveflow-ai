@@ -1,0 +1,968 @@
+{
+  "schema_version": 2,
+  "created_at": "2026-12-13T18:18:48.071Z",
+  "testCases": [
+    {
+      "id": "msa-damaged-order",
+      "label": "Modern Standard Arabic",
+      "language": "ar",
+      "azureLocale": "ar-EG",
+      "prompt": "وصل طلبي رقم ٤٢١٧ والمنتج تالف",
+      "criticalFields": [
+        "4217",
+        "تالف"
+      ],
+      "purpose": "Formal Arabic plus an order number"
+    },
+    {
+      "id": "egyptian-missing-item",
+      "label": "Egyptian Arabic",
+      "language": "ar",
+      "azureLocale": "ar-EG",
+      "prompt": "الأوردر خمسة تمانية اتنين واحد ناقص منه الشاحن",
+      "criticalFields": [
+        "5821",
+        "الشاحن"
+      ],
+      "purpose": "Egyptian phrasing and a spoken number"
+    },
+    {
+      "id": "english-late-order",
+      "label": "English",
+      "language": "en",
+      "azureLocale": "en-US",
+      "prompt": "Order 7319 is three days late",
+      "criticalFields": [
+        "7319",
+        "three days"
+      ],
+      "purpose": "English baseline"
+    },
+    {
+      "id": "mixed-refund",
+      "label": "Arabic + English code-switch",
+      "language": "mixed",
+      "azureLocale": "ar-EG",
+      "prompt": "الأوردر ٦٤٠٢ اتأخر و I need a refund",
+      "criticalFields": [
+        "6402",
+        "refund"
+      ],
+      "purpose": "Mid-sentence code switching"
+    },
+    {
+      "id": "english-order-digits",
+      "label": "English order number",
+      "language": "en",
+      "azureLocale": "en-US",
+      "prompt": "My order number is nine zero four six",
+      "criticalFields": [
+        "9046"
+      ],
+      "purpose": "Digit sequence accuracy"
+    },
+    {
+      "id": "correction",
+      "label": "Correction turn",
+      "language": "mixed",
+      "azureLocale": "ar-EG",
+      "prompt": "رقم الأوردر ١٢٣٤، لا معلش هو ١٢٣٥",
+      "criticalFields": [
+        "1235"
+      ],
+      "purpose": "Self-correction inside one turn"
+    },
+    {
+      "id": "interruption",
+      "label": "Interruption",
+      "language": "ar",
+      "azureLocale": "ar-EG",
+      "prompt": "استنى، عايز أكلم موظف",
+      "criticalFields": [
+        "موظف"
+      ],
+      "purpose": "Interrupt the browser reply and request a person"
+    }
+  ],
+  "attempts": [
+    {
+      "attemptId": "f4a23341-f9de-460e-8c8c-226ffcbd9034",
+      "createdAt": "2026-12-13T17:54:22.246Z",
+      "testCaseId": "msa-damaged-order",
+      "clipId": "3a8b690b-2693-434b-a396-455fc99ec67c",
+      "durationMs": 7429,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "وصل طلبي رقم 4217 والمنتج تالف.",
+        "partialLatencyMs": 2477,
+        "finalLatencyMs": 7697,
+        "wordErrorRate": 0,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "وصل",
+            "elapsedMs": 2477
+          },
+          {
+            "text": "وصل طلبي",
+            "elapsedMs": 3164
+          },
+          {
+            "text": "وصل طلبي رقم",
+            "elapsedMs": 3460
+          },
+          {
+            "text": "وصل طلبي رقم 4000",
+            "elapsedMs": 4496
+          },
+          {
+            "text": "وصل طلبي رقم 4200",
+            "elapsedMs": 4989
+          },
+          {
+            "text": "وصل طلبي رقم 4217",
+            "elapsedMs": 5713
+          },
+          {
+            "text": "وصل طلبي رقم 4217 وال",
+            "elapsedMs": 6738
+          },
+          {
+            "text": "وصل طلبي رقم 4217 والمنتج",
+            "elapsedMs": 6738
+          },
+          {
+            "text": "وصل طلبي رقم 4217 والمنتج تالف",
+            "elapsedMs": 7041
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "dff10c4d-58a7-4875-b3b0-02bf18b63dd4",
+      "createdAt": "2026-12-13T17:54:31.581Z",
+      "testCaseId": "msa-damaged-order",
+      "clipId": "3a8b690b-2693-434b-a396-455fc99ec67c",
+      "durationMs": 7429,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالف.",
+        "partialLatencyMs": 2091,
+        "finalLatencyMs": 8615,
+        "wordErrorRate": 0.5,
+        "criticalFieldAccuracy": 0.5,
+        "updates": [
+          {
+            "text": "What's",
+            "elapsedMs": 2091
+          },
+          {
+            "text": "وصل الطلب.",
+            "elapsedMs": 2466
+          },
+          {
+            "text": "وصل طلبي.",
+            "elapsedMs": 2958
+          },
+          {
+            "text": "وصل طلبي رقم...",
+            "elapsedMs": 3180
+          },
+          {
+            "text": "وصل طلبي رقم؟",
+            "elapsedMs": 3546
+          },
+          {
+            "text": "وصل طلبي رقم .",
+            "elapsedMs": 3903
+          },
+          {
+            "text": "وصل طلبي رقم أربعة...",
+            "elapsedMs": 4108
+          },
+          {
+            "text": "وصل طلبي رقم أربعة آلاف و...",
+            "elapsedMs": 4582
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين و...",
+            "elapsedMs": 4944
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسب",
+            "elapsedMs": 5152
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر.",
+            "elapsedMs": 5468
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر.",
+            "elapsedMs": 5858
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر، وال",
+            "elapsedMs": 6212
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر، والمنتج-",
+            "elapsedMs": 6548
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالي.",
+            "elapsedMs": 6941
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالف.",
+            "elapsedMs": 7281
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالف.",
+            "elapsedMs": 7461
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالف.",
+            "elapsedMs": 7896
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالف.",
+            "elapsedMs": 8212
+          },
+          {
+            "text": "وصل طلبي رقم أربعتلاف متين وسبعتاشر والمنتج تالف.",
+            "elapsedMs": 8547
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "39d760d5-23dc-47e8-bdbf-9d121b1de39d",
+      "createdAt": "2026-12-13T18:04:45.360Z",
+      "testCaseId": "egyptian-missing-item",
+      "clipId": "f3bec768-de2d-4370-80c1-57f7c2dbaa51",
+      "durationMs": 5560,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "الأردن 5821. ناقص منه الشاحن.",
+        "partialLatencyMs": 2486,
+        "finalLatencyMs": 6232,
+        "wordErrorRate": 0.625,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "الأردن",
+            "elapsedMs": 2486
+          },
+          {
+            "text": "الأردن خمسة",
+            "elapsedMs": 2707
+          },
+          {
+            "text": "الأردن 58",
+            "elapsedMs": 3110
+          },
+          {
+            "text": "الأردن 582",
+            "elapsedMs": 3573
+          },
+          {
+            "text": "الأردن 5821",
+            "elapsedMs": 3882
+          },
+          {
+            "text": "الأردن 5821 ناقص",
+            "elapsedMs": 4575
+          },
+          {
+            "text": "الأردن 5821 ناقص منه الش",
+            "elapsedMs": 4886
+          },
+          {
+            "text": "الأردن 5821 ناقص منه الشاح",
+            "elapsedMs": 5236
+          },
+          {
+            "text": "الأردن 5821 ناقص منه الشاحن",
+            "elapsedMs": 5346
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "e81c588c-73a7-4778-9018-055a4fad0d2f",
+      "createdAt": "2026-12-13T18:04:52.820Z",
+      "testCaseId": "egyptian-missing-item",
+      "clipId": "f3bec768-de2d-4370-80c1-57f7c2dbaa51",
+      "durationMs": 5560,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "الأوردر خمسة تمانية اتنين، واحد ناقص منه الشاحن.",
+        "partialLatencyMs": 2217,
+        "finalLatencyMs": 6807,
+        "wordErrorRate": 0,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "الأ",
+            "elapsedMs": 2217
+          },
+          {
+            "text": "الأوردر خلاص.",
+            "elapsedMs": 2544
+          },
+          {
+            "text": "الأوردر خمسة-",
+            "elapsedMs": 2992
+          },
+          {
+            "text": "الـ order خمسة تمان",
+            "elapsedMs": 3351
+          },
+          {
+            "text": "الأوردر خمسة تمان",
+            "elapsedMs": 3696
+          },
+          {
+            "text": "الأوردر خمسة، تمانية، اتنين",
+            "elapsedMs": 3987
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين واحد ن",
+            "elapsedMs": 4370
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين، واحد ناقص منا ا",
+            "elapsedMs": 4618
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين واحد ناقص منه الشاحن",
+            "elapsedMs": 4965
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين، واحد ناقص منه الشاح",
+            "elapsedMs": 5327
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين، واحد ناقص منه الشاحن.",
+            "elapsedMs": 5639
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين، واحد ناقص منه الشاحن.",
+            "elapsedMs": 5939
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين، واحد ناقص منه الشاحن.",
+            "elapsedMs": 6321
+          },
+          {
+            "text": "الأوردر خمسة تمانية اتنين، واحد ناقص منه الشاحن.",
+            "elapsedMs": 6698
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "4c223590-8048-4981-a122-66d232676725",
+      "createdAt": "2026-12-13T18:06:21.276Z",
+      "testCaseId": "english-late-order",
+      "clipId": "85c81286-84c2-48f5-b85d-7bdadd45d739",
+      "durationMs": 4829,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "Order 7319 is 3 days late.",
+        "partialLatencyMs": 2973,
+        "finalLatencyMs": 6394,
+        "wordErrorRate": 0.16666666666666666,
+        "criticalFieldAccuracy": 0.5,
+        "updates": [
+          {
+            "text": "order",
+            "elapsedMs": 2973
+          },
+          {
+            "text": "order 73",
+            "elapsedMs": 3134
+          },
+          {
+            "text": "order 7319",
+            "elapsedMs": 3546
+          },
+          {
+            "text": "order 7319 is",
+            "elapsedMs": 4489
+          },
+          {
+            "text": "order 7319 is 3",
+            "elapsedMs": 4896
+          },
+          {
+            "text": "order 7319 is 3 days",
+            "elapsedMs": 5465
+          },
+          {
+            "text": "order 7319 is 3 days late",
+            "elapsedMs": 5743
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "5bdfe0f7-1163-4394-8e03-023dfbf6b20e",
+      "createdAt": "2026-12-13T18:06:29.362Z",
+      "testCaseId": "english-late-order",
+      "clipId": "85c81286-84c2-48f5-b85d-7bdadd45d739",
+      "durationMs": 4829,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "Order seven three one nine is three days late.",
+        "partialLatencyMs": 2544,
+        "finalLatencyMs": 6429,
+        "wordErrorRate": 0.6666666666666666,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "Order",
+            "elapsedMs": 2544
+          },
+          {
+            "text": "Order seven.",
+            "elapsedMs": 2928
+          },
+          {
+            "text": "Order 731.",
+            "elapsedMs": 3579
+          },
+          {
+            "text": "Order 7319.",
+            "elapsedMs": 3845
+          },
+          {
+            "text": "Order 7319.",
+            "elapsedMs": 4138
+          },
+          {
+            "text": "Order 7319.",
+            "elapsedMs": 4403
+          },
+          {
+            "text": "Order seven three one nine is-",
+            "elapsedMs": 4552
+          },
+          {
+            "text": "Order seven three one nine is three-",
+            "elapsedMs": 4995
+          },
+          {
+            "text": "Order 7319 is three day",
+            "elapsedMs": 5224
+          },
+          {
+            "text": "Order 7319 is three days late.",
+            "elapsedMs": 5601
+          },
+          {
+            "text": "Order seven three one nine is three days late",
+            "elapsedMs": 6119
+          },
+          {
+            "text": "Order seven three one nine is three days late.",
+            "elapsedMs": 6395
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "eeeb7e9b-2991-4e6e-8c24-b902f129e09c",
+      "createdAt": "2026-12-13T18:08:02.545Z",
+      "testCaseId": "mixed-refund",
+      "clipId": "2bae620d-9816-4776-bf97-75c72eb6a719",
+      "durationMs": 5739,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "الأوردر 6402، اتأخر.",
+        "partialLatencyMs": 2998,
+        "finalLatencyMs": 6680,
+        "wordErrorRate": 0.625,
+        "criticalFieldAccuracy": 0.5,
+        "updates": [
+          {
+            "text": "الأوردر",
+            "elapsedMs": 2998
+          },
+          {
+            "text": "الأوردر ستة",
+            "elapsedMs": 3628
+          },
+          {
+            "text": "الأوردر 64",
+            "elapsedMs": 4087
+          },
+          {
+            "text": "الأوردر 640",
+            "elapsedMs": 4370
+          },
+          {
+            "text": "الأوردر 6402",
+            "elapsedMs": 4718
+          },
+          {
+            "text": "الأوردر 6402 اتأخر",
+            "elapsedMs": 5313
+          }
+        ],
+        "limitation": "Azure is intentionally fixed to ar-EG here; its documented continuous language ID cannot switch within one sentence."
+      }
+    },
+    {
+      "attemptId": "a35f3068-280e-4c25-bcb5-88f48678f76e",
+      "createdAt": "2026-12-13T18:08:09.757Z",
+      "testCaseId": "mixed-refund",
+      "clipId": "2bae620d-9816-4776-bf97-75c72eb6a719",
+      "durationMs": 5739,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "الـ order 6402 اتأخر، و I need a refund.",
+        "partialLatencyMs": 2088,
+        "finalLatencyMs": 6832,
+        "wordErrorRate": 0.25,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "بال",
+            "elapsedMs": 2088
+          },
+          {
+            "text": "الأوردر.",
+            "elapsedMs": 2402
+          },
+          {
+            "text": "الـ order.",
+            "elapsedMs": 2838
+          },
+          {
+            "text": "الـ order س",
+            "elapsedMs": 3047
+          },
+          {
+            "text": "الـ order ستة أرباع.",
+            "elapsedMs": 3430
+          },
+          {
+            "text": "الـ order ستة أربعة زد.",
+            "elapsedMs": 3786
+          },
+          {
+            "text": "الـ order 640",
+            "elapsedMs": 4151
+          },
+          {
+            "text": "الـ order 64028.",
+            "elapsedMs": 4590
+          },
+          {
+            "text": "الـ order 6402 اتأخر.",
+            "elapsedMs": 4915
+          },
+          {
+            "text": "الـ order 6402 اتأخر.",
+            "elapsedMs": 5096
+          },
+          {
+            "text": "الـ order 6402 اتأخر، وأيضاً-",
+            "elapsedMs": 5488
+          },
+          {
+            "text": "الـ order 6402 اتأخر، و I need a refund.",
+            "elapsedMs": 5992
+          },
+          {
+            "text": "الـ order 6402 اتأخر، و I need a refund.",
+            "elapsedMs": 6232
+          },
+          {
+            "text": "الـ order 6402 اتأخر، و I need a refund.",
+            "elapsedMs": 6574
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "cacbcf86-c7b7-45b8-8bbd-1cd0717b3e0c",
+      "createdAt": "2026-12-13T18:09:27.290Z",
+      "testCaseId": "english-order-digits",
+      "clipId": "b861e9bd-586e-4f37-a220-57a046e550e4",
+      "durationMs": 5659,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "My order number. Is 9046.",
+        "partialLatencyMs": 1898,
+        "finalLatencyMs": 6513,
+        "wordErrorRate": 0.5,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "my",
+            "elapsedMs": 1898
+          },
+          {
+            "text": "my order number",
+            "elapsedMs": 3312
+          },
+          {
+            "text": "is",
+            "elapsedMs": 4791
+          },
+          {
+            "text": "is 9",
+            "elapsedMs": 5313
+          },
+          {
+            "text": "is 90",
+            "elapsedMs": 5763
+          },
+          {
+            "text": "is 9046",
+            "elapsedMs": 6234
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "4ff1ebf8-bf89-4957-b3da-586358516fab",
+      "createdAt": "2026-12-13T18:09:34.748Z",
+      "testCaseId": "english-order-digits",
+      "clipId": "b861e9bd-586e-4f37-a220-57a046e550e4",
+      "durationMs": 5659,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "My order number is nine zero four six.",
+        "partialLatencyMs": 1810,
+        "finalLatencyMs": 6931,
+        "wordErrorRate": 0,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "Mm.",
+            "elapsedMs": 1810
+          },
+          {
+            "text": "My",
+            "elapsedMs": 2077
+          },
+          {
+            "text": "My old",
+            "elapsedMs": 2473
+          },
+          {
+            "text": "My order num-",
+            "elapsedMs": 2878
+          },
+          {
+            "text": "My order number.",
+            "elapsedMs": 3200
+          },
+          {
+            "text": "My order number.",
+            "elapsedMs": 3569
+          },
+          {
+            "text": "My order number.",
+            "elapsedMs": 3908
+          },
+          {
+            "text": "My order number",
+            "elapsedMs": 4118
+          },
+          {
+            "text": "My order number is",
+            "elapsedMs": 4634
+          },
+          {
+            "text": "My order number is nine-",
+            "elapsedMs": 5012
+          },
+          {
+            "text": "My order number is nine.",
+            "elapsedMs": 5206
+          },
+          {
+            "text": "My order number is 90-",
+            "elapsedMs": 5594
+          },
+          {
+            "text": "My order number is 904-",
+            "elapsedMs": 6000
+          },
+          {
+            "text": "My order number is 9046.",
+            "elapsedMs": 6289
+          },
+          {
+            "text": "My order number is 9046.",
+            "elapsedMs": 6667
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "eee85faa-63ee-48e4-ab99-3741ace75e1a",
+      "createdAt": "2026-12-13T18:11:42.102Z",
+      "testCaseId": "correction",
+      "clipId": "4ef38ae4-0e03-4d81-83db-7615fdf66427",
+      "durationMs": 7269,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "رقم الأوردر 1234 لأ معلش هو 1235.",
+        "partialLatencyMs": 3249,
+        "finalLatencyMs": 8418,
+        "wordErrorRate": 0,
+        "criticalFieldAccuracy": 1,
+        "interpretation": {
+          "selected": "1235",
+          "correct": true,
+          "needsReview": false
+        },
+        "updates": [
+          {
+            "text": "رقم الأوردر",
+            "elapsedMs": 3249
+          },
+          {
+            "text": "رقم الأوردر واحد",
+            "elapsedMs": 3603
+          },
+          {
+            "text": "رقم الأوردر 12",
+            "elapsedMs": 4139
+          },
+          {
+            "text": "رقم الأوردر 1234",
+            "elapsedMs": 4502
+          },
+          {
+            "text": "رقم الأوردر 1234 لأ",
+            "elapsedMs": 5378
+          },
+          {
+            "text": "رقم الأوردر 1234 لأ معلش",
+            "elapsedMs": 5915
+          },
+          {
+            "text": "رقم الأوردر 1234 لأ معلش هو",
+            "elapsedMs": 6528
+          },
+          {
+            "text": "رقم الأوردر 1234 لأ معلش هو واحد",
+            "elapsedMs": 6877
+          },
+          {
+            "text": "رقم الأوردر 1234 لأ معلش هو 123",
+            "elapsedMs": 7516
+          },
+          {
+            "text": "رقم الأوردر واحد اتنين تلاتة أربعة لأ معلش هو واحد اتنين تلاتة خمسة",
+            "elapsedMs": 7885
+          }
+        ],
+        "limitation": "Azure is intentionally fixed to ar-EG here; its documented continuous language ID cannot switch within one sentence."
+      }
+    },
+    {
+      "attemptId": "aaba970d-84c0-4f23-9303-4c93dc03120d",
+      "createdAt": "2026-12-13T18:11:51.713Z",
+      "testCaseId": "correction",
+      "clipId": "4ef38ae4-0e03-4d81-83db-7615fdf66427",
+      "durationMs": 7269,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش هو واحد اتنين تلاتة خمسة.",
+        "partialLatencyMs": 2393,
+        "finalLatencyMs": 8657,
+        "wordErrorRate": 1.4285714285714286,
+        "criticalFieldAccuracy": 1,
+        "interpretation": {
+          "selected": "1235",
+          "correct": true,
+          "needsReview": false
+        },
+        "updates": [
+          {
+            "text": "रोको।",
+            "elapsedMs": 2393
+          },
+          {
+            "text": "رقم الـ call.",
+            "elapsedMs": 2903
+          },
+          {
+            "text": "رقم الـ order",
+            "elapsedMs": 3130
+          },
+          {
+            "text": "رقم الـ order 12.",
+            "elapsedMs": 3495
+          },
+          {
+            "text": "رقم الـ order 123.",
+            "elapsedMs": 3861
+          },
+          {
+            "text": "رقم الـ order: 1234.",
+            "elapsedMs": 4094
+          },
+          {
+            "text": "رقم الـ order 1234.",
+            "elapsedMs": 4506
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أ",
+            "elapsedMs": 4877
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة.",
+            "elapsedMs": 5266
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ، معلش.",
+            "elapsedMs": 5478
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش.",
+            "elapsedMs": 5864
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش هو",
+            "elapsedMs": 6287
+          },
+          {
+            "text": "رقم الـ order واحد، اتنين، تلاتة",
+            "elapsedMs": 6659
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أرب",
+            "elapsedMs": 7414
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش هو واحد",
+            "elapsedMs": 7418
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش هو واحد اتنين تلاتة خمس",
+            "elapsedMs": 7687
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش هو واحد اتنين تلاتة خمسة.",
+            "elapsedMs": 8251
+          },
+          {
+            "text": "رقم الـ order واحد اتنين تلاتة أربعة. لأ معلش هو واحد اتنين تلاتة خمسة.",
+            "elapsedMs": 8436
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "2d216924-bbbe-4543-ac7a-d53472365235",
+      "createdAt": "2026-12-13T18:13:43.772Z",
+      "testCaseId": "interruption",
+      "clipId": "5bef852d-5331-49a8-bee7-c1f1cb58123b",
+      "durationMs": 3600,
+      "kind": "recognition",
+      "provider": "azure",
+      "result": {
+        "provider": "azure",
+        "transcript": "استنى. عايز أكلم موظف.",
+        "partialLatencyMs": 2897,
+        "finalLatencyMs": 4150,
+        "wordErrorRate": 0,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "استنى",
+            "elapsedMs": 2897
+          },
+          {
+            "text": "استنى عايز",
+            "elapsedMs": 3313
+          },
+          {
+            "text": "استنى عايز أكلم",
+            "elapsedMs": 3549
+          },
+          {
+            "text": "استنى عايز أكلم موظف",
+            "elapsedMs": 3848
+          }
+        ]
+      }
+    },
+    {
+      "attemptId": "22cd6c89-67af-49dd-95dc-2dc46d152146",
+      "createdAt": "2026-12-13T18:13:49.508Z",
+      "testCaseId": "interruption",
+      "clipId": "5bef852d-5331-49a8-bee7-c1f1cb58123b",
+      "durationMs": 3600,
+      "kind": "recognition",
+      "provider": "elevenlabs",
+      "result": {
+        "provider": "elevenlabs",
+        "transcript": "استنى عايز أكلم موظف.",
+        "partialLatencyMs": 2843,
+        "finalLatencyMs": 4816,
+        "wordErrorRate": 0,
+        "criticalFieldAccuracy": 1,
+        "updates": [
+          {
+            "text": "استنى.",
+            "elapsedMs": 2843
+          },
+          {
+            "text": "استنى عايز أكلم-",
+            "elapsedMs": 3276
+          },
+          {
+            "text": "استنى عايز أكلم آآ-",
+            "elapsedMs": 3447
+          },
+          {
+            "text": "استنى عايز أكلم موظف.",
+            "elapsedMs": 3827
+          },
+          {
+            "text": "استنى عايز أكلم موظف.",
+            "elapsedMs": 4105
+          },
+          {
+            "text": "استنى عايز أكلم موظف.",
+            "elapsedMs": 4393
+          }
+        ]
+      }
+    }
+  ],
+  "note": "No raw audio is included."
+}

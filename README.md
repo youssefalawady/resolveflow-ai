@@ -2,7 +2,7 @@
 
 ResolveFlow AI is a university project for a bilingual (Arabic/English) voice customer-service system. Departmental agents cooperate to investigate an order complaint, reconcile evidence, propose an eligible remedy, execute authorized actions against simulated business systems, and escalate when automation is unsafe or insufficient.
 
-> **Current state:** Checkpoint 3 voice feasibility is in progress. The tested foundation is complete, and an isolated browser voice lab is implemented; real provider measurements and a provider decision are still pending. See [docs/STATUS.md](docs/STATUS.md) for verified results and the next human action.
+> **Current state** — Checkpoint 3 voice feasibility passed locally and awaits review. See the [validation report](docs/CHECKPOINT_3_VALIDATION_REPORT.md) and [project status](docs/STATUS.md).
 
 ## Intended experience
 
@@ -30,7 +30,7 @@ The seven logical roles are Intake, Case Coordinator, Order Investigator, Wareho
 - [Architecture](docs/ARCHITECTURE.md) — boundaries, shared contracts, workflow, persistence, reliability, and voice design.
 - [Draft policies](docs/POLICIES.md) — explicitly fictional rules for the demonstration store.
 - [Project status](docs/STATUS.md) — completed work, verified environment, decisions, risks, and the exact next action.
-- [Voice feasibility](docs/VOICE_FEASIBILITY.md) — provider research, fair-test protocol, limitations, and pending measurements.
+- [Voice feasibility](docs/VOICE_FEASIBILITY.md) — provider research, fair-test protocol, limitations, and measured results.
 - [Data layer](docs/DATA_LAYER.md) — PostgreSQL tables, constraints, and deterministic scenarios.
 - [Departmental services](docs/DEPARTMENTAL_SERVICES.md) — least-privilege tools, idempotent actions, failures, and recovery.
 - [Contributor/agent guidance](AGENTS.md) — repository-wide working rules and verification expectations.
@@ -135,4 +135,4 @@ docs/                     Plan, architecture, draft policies, and durable status
 
 ## Project status
 
-The working target is four weeks from 25 November to 22 December 2026, pending confirmation of the university deadline. Checkpoints 1 and 2 are complete on setup branches, and Checkpoint 3 is in progress. Progress, verification evidence, and blockers are maintained in [docs/STATUS.md](docs/STATUS.md).
+The working target is four weeks from 25 November to 22 December 2026, pending confirmation of the university deadline. The original voice lab merged in PR #3. Run `node docs/evidence/verify-cp3.mjs` with Node 24 to review the paired results offline. See [project status](docs/STATUS.md) for the parallel workstreams.

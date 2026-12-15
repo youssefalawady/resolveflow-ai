@@ -1,6 +1,6 @@
 # Checkpoint 3 — Voice Feasibility
 
-Status: **experiment implemented; real provider measurements and provider decision pending**.
+**PASS pending approval.** See the [final validation report](CHECKPOINT_3_VALIDATION_REPORT.md).
 
 This checkpoint is intentionally isolated from complaint logic. Its purpose is to measure the riskiest voice assumptions before the project commits to a provider or builds full voice orchestration.
 
@@ -77,21 +77,8 @@ The UI measures latency from replay start, so it includes real-time audio transm
 
 ## Raw measurements
 
-No hosted-provider measurements have been collected yet. The implementation must not invent results. Add a summarized table here only after exported JSON files have been reviewed; raw audio must not be committed.
-
-| Test case | Runs | Azure critical fields | ElevenLabs critical fields | Azure partial/final | ElevenLabs partial/final | Notes |
-|---|---:|---:|---:|---|---|---|
-| Pending | 0 | — | — | — | — | Credentials and human-spoken trials required |
+Seven paired clips produced 14 completed evaluations and zero failed attempts. See the [unaltered export](evidence/checkpoint-3/measurements.json), [derived scores](evidence/checkpoint-3/provider-comparison.csv) and [per-case table](CHECKPOINT_3_VALIDATION_REPORT.md#all-paired-results).
 
 ## Decision gate
 
-Provider selection is **not decided**. Choose only after the same clips have been measured. The decision should weigh:
-
-- Egyptian Arabic and mid-sentence code-switch critical-field accuracy;
-- order-number and correction accuracy;
-- partial and final latency, including failed sessions;
-- browser-token security and integration complexity;
-- current quotas/pricing and the team's available university budget; and
-- a safe fallback to text/human handoff.
-
-Checkpoint 3 is complete only when the full small test set has real measurements, limitations and failed runs are documented, and the provider decision is recorded. The code and automated tests alone are not completion evidence.
+Recommend ElevenLabs for mixed-language intent preservation and Azure as optional single-language fallback. Reevaluate with additional speakers and repetitions. Require real paired measurements, documented limitations and failures, and a recorded decision before closing this checkpoint.
