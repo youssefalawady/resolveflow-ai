@@ -1,0 +1,17 @@
+# DRAFT / FICTIONAL. Simulation only.
+version: resolveflow-demo-draft-v1
+status: draft
+currency: EGP
+windows:
+  damaged: 14
+  missing_item: 7
+  wrong_item: 14
+late_fee_days: 2
+undelivered_days: 7
+tracking_fresh_hours: 24
+near_term_days: 2
+refund_limit_minor: 200000
+replacement_limit_minor: 200000
+combined_limit_minor: 200000
+goodwill_limit_minor: 20000
+demo_damage_waiver_skus: [SKU-SPEAKER, SKU-KETTLE-PRO]
