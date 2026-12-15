@@ -21,6 +21,7 @@ Last updated: **25 November 2026**
   acceptance are unverified.
 - Not wired to an HTTP route yet. `AgentWorkflow.submit_and_review` is the entry point.
 - `langgraph==1.3.3` is now a runtime dependency.
+- `agents/llm/anthropic.py`: opt-in Claude transport (SDK, `output_config` JSON schema, retries owned by `StructuredLLM`). Tested with a fake client only; a live call has not been run yet. Credentials come from the environment, never the repo.
 
 ## Checkpoint 6, B2.2 one role agent (16 December 2026)
 
