@@ -12,7 +12,7 @@ and A2 services. The local archive includes this work.
 - Verified on 15 December on Windows with Python 3.12 and PostgreSQL 19: 86 backend tests, Ruff, format, strict mypy and `alembic check` pass, and the five seeded scenarios run end to end. CI covers PostgreSQL 17.
 - The demo sends unsupported return terms and goodwill requests to human review. The policy
   explicitly lists the two seeded carrier-damaged SKUs with waived returns.
-- Demo risk: the seeds use a fixed clock (15 December 2026) but the API uses the real time, so tracking freshness and complaint windows drift. Re-base the seeds before the demo.
+- `seed load` now builds the scenarios around the current time (tests keep a fixed clock). Run it again on the day of a demo.
 
 ## Voice checkpoint
 
