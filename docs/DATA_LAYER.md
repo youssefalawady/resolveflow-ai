@@ -63,7 +63,7 @@ Both commands refuse to run unless `APP_ENV` is `development` or `test`.
 | `out_of_window_refund` | delivered 30 days ago |
 | `low_stock_replacement` | damaged kettle (own SKU `SKU-KETTLE-PRO`), the only unit in stock is held by an ACTIVE reservation |
 
-All times are relative to the fixed clock `SCENARIO_NOW = 2026-12-15 12:00 UTC`, so a scenario always has the same shape. Each scenario creates a customer, order, lines, payment, delivery, stock and a case in state `INTAKE`. In Python:
+All times are relative to one clock, so a scenario always has the same shape. Tests use the fixed `SCENARIO_NOW = 2026-12-15 12:00 UTC`; `seed load` on the command line uses the current time, so the API sees fresh data. Run it again on the day of a demo (tracking goes stale after 24 hours). Each scenario creates a customer, order, lines, payment, delivery, stock and a case in state `INTAKE`. In Python:
 
 ```python
 from resolveflow_api.seed import load_scenarios

@@ -137,6 +137,15 @@ async def test_scenario_times_are_relative_to_fixed_clock(
     assert (SCENARIO_NOW - order.promised_delivery_at).days == 3
 
 
+async def test_scenarios_can_be_loaded_around_a_given_time(db_engine: AsyncEngine) -> None:
+    now = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
+    ids = await load_scenarios(db_engine, "test", ["late_delivery"], now=now)
+    async with async_sessionmaker(db_engine)() as session:
+        order = await session.get(Order, ids["late_delivery"].order_id)
+        assert order is not None
+        assert (now - order.promised_delivery_at).days == 3
+
+
 async def test_reset_empties_business_tables_but_keeps_schema(
     db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds]
 ) -> None:

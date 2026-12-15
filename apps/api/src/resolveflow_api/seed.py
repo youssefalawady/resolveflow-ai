@@ -1,8 +1,11 @@
 """Deterministic seed/reset for fictional scenarios (development and test only).
 
 Everything here is fictional demo data. Identifiers are ``uuid5`` values derived from
-stable names and every timestamp is relative to :data:`SCENARIO_NOW`, so the same call
-always produces the same database state.
+stable names and every timestamp is relative to one clock. Library callers (tests) get the
+fixed :data:`SCENARIO_NOW`, so the same call always produces the same database state. The
+command line uses the current time instead, because the API judges complaint windows and
+tracking freshness against the real clock. Tracking goes stale after a day, so load the
+scenarios again on the day of a demo.
 
 Command line (inside the api container or with ``PYTHONPATH=src``)::
 
@@ -209,11 +212,12 @@ async def reset_database(engine: AsyncEngine, app_env: str) -> None:
         await connection.execute(text(f"TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE"))
 
 
-async def seed_scenario(session: AsyncSession, name: str, app_env: str) -> ScenarioIds:
+async def seed_scenario(
+    session: AsyncSession, name: str, app_env: str, *, now: datetime = SCENARIO_NOW
+) -> ScenarioIds:
     """Insert one scenario (customer, order, payment, delivery, stock, case)."""
     _require_environment(app_env)
     spec = SCENARIOS[name]
-    now = SCENARIO_NOW
 
     customer_id = stable_id(name, "customer")
     order_id = stable_id(name, "order")
@@ -367,6 +371,7 @@ async def load_scenarios(
     names: Sequence[str] | None = None,
     *,
     reset: bool = True,
+    now: datetime = SCENARIO_NOW,
 ) -> dict[str, ScenarioIds]:
     """Reset (optional) and load the named scenarios, or all of them."""
     _require_environment(app_env)
@@ -380,7 +385,7 @@ async def load_scenarios(
     loaded: dict[str, ScenarioIds] = {}
     async with factory() as session, session.begin():
         for name in selected:
-            loaded[name] = await seed_scenario(session, name, app_env)
+            loaded[name] = await seed_scenario(session, name, app_env, now=now)
     return loaded
 
 
@@ -404,7 +409,9 @@ def _main(argv: Sequence[str] | None = None) -> int:
             await reset_database(engine, settings.app_env)
             print("Business tables emptied.")
         else:
-            loaded = await load_scenarios(engine, settings.app_env, args.scenarios or None)
+            loaded = await load_scenarios(
+                engine, settings.app_env, args.scenarios or None, now=datetime.now(UTC)
+            )
             for ids in loaded.values():
                 print(f"loaded {ids.name:24} order={ids.order_number} case={ids.case_number}")
         await engine.dispose()
