@@ -16,12 +16,26 @@ Last updated: **25 November 2026**
   coordinator are not investigators. Free-text intake extraction is not built yet.
 - B2.4-B2.7: coordinator, fixed reconciliation rules, LangGraph graph, concurrent reads,
   serialized event writes, restart resume and per-role traces (steps, tool calls, latency).
-- Tests use scripted models only. Each rule was broken on purpose and a test failed. No hosted
-  model has been called, so real model behaviour, prompt quality and OpenAI strict-schema
-  acceptance are unverified.
-- Not wired to an HTTP route yet. `AgentWorkflow.submit_and_review` is the entry point.
-- `langgraph==1.3.3` is now a runtime dependency.
-- `agents/llm/anthropic.py`: opt-in Claude transport (SDK, `output_config` JSON schema, retries owned by `StructuredLLM`). Tested with a fake client only; a live call has not been run yet. Credentials come from the environment, never the repo.
+- Automated tests use scripted models and a fake Anthropic client. Each rule was broken on purpose
+  and a test failed.
+- Live runs with `claude-opus-5-5` (16 December, run by hand, a few cents each; scripts are local
+  only): damaged item, missing item, low stock, a prompt-injection text in a refund request, and
+  a real record conflict (order DELIVERED, carrier IN_TRANSIT). Observed: no agent created a
+  refund; the injection text was treated as data; a real conflict escalated the case with
+  `AGENT_CONFLICT`; consistent records did not escalate.
+- Problems the live runs found and fixed: agents called the customer's own claim or a late delivery
+  a "conflict" (prompt tightened); the handoff writer was not told why the case stopped
+  (`case.read` now shows `escalation_reason`); a handoff note longer than 1000 characters was
+  rejected (prompt now asks for under 700); when the handoff note still fails, code writes a plain
+  note (`AgentOutcome.handoff_fallback`). Every role also gets a code-built `case_brief` (issue
+  type, SKU, claimed quantity; no customer text or identity).
+- Not verified: only a handful of live runs, so prompt quality is not measured; the OpenAI
+  adapter was not run; the server-side refusal fallback is not enabled (a refusal becomes a
+  failed role and an escalation).
+- Open: no HTTP route yet (`AgentWorkflow.submit_and_review` is the entry point); no Intake
+  free-text extraction; finance and warehouse often list "line price" as missing evidence.
+- `langgraph==1.3.3` and `anthropic>=2.21,<3` are runtime dependencies. The Anthropic key comes
+  from `ANTHROPIC_API_KEY` or `ant auth login`, never from the repo.
 
 ## Checkpoint 6, B2.2 one role agent (16 December 2026)
 
