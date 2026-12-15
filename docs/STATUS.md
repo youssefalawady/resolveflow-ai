@@ -1,6 +1,21 @@
 # Project Status
 
-Last updated: **25 November 2026**
+Last updated: **16 December 2026**
+
+## Checkpoint 10, B3 text evaluation (16 December 2026)
+
+- Added the fixed investigation strategy and the paired bilingual evaluation CLI.
+- Added 21 versioned fixtures with independent expectations for policy, case state,
+  refunds, shipments, reservations, duplicate submissions and recovery.
+- On Windows with PostgreSQL 17.12, 164 backend tests passed. Ruff, formatting, strict
+  mypy and Alembic drift checks passed.
+- Both strategies matched 42 of 42 Arabic and English trials with zero recorded
+  duplicate cases or actions and zero policy violations. The fixed strategy made
+  246 tool calls in completed findings. Adaptive made 86. These runs used an
+  offline model double.
+- Frontend checks could not start because npm registry downloads were blocked.
+- The next evaluation step is to run the paired scenarios with the selected hosted model
+  after the team agrees on a provider configuration and budget.
 
 ## Checkpoint 6, B2.1 case-bound reads (15 December 2026)
 

@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from pydantic import JsonValue
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from resolveflow_api.agents.case_reads import bind_case_tools
+from resolveflow_api.agents.case_reads import bind_case_tools, case_brief
 from resolveflow_api.agents.contracts import AgentRole, Finding, FindingDraft
 from resolveflow_api.agents.llm import StructuredLLM
 
@@ -127,6 +127,14 @@ async def run_role(
     session: AsyncSession, case_id: UUID, spec: RoleSpec, llm: StructuredLLM
 ) -> Finding:
     """Read the role's tools for this case, ask the model, and return a stamped finding."""
+    finding, _ = await run_role_with_reads(session, case_id, spec, llm)
+    return finding
+
+
+async def run_role_with_reads(
+    session: AsyncSession, case_id: UUID, spec: RoleSpec, llm: StructuredLLM
+) -> tuple[Finding, tuple[str, ...]]:
+    """Run a fixed role and return the tool names it actually read."""
     tools = await bind_case_tools(session, case_id, spec.role)
     data: dict[str, JsonValue] = {
         name.value: await tools.call(name.value) for name in tools.available
@@ -134,12 +142,20 @@ async def run_role(
     draft = await llm.generate(
         FindingDraft,
         instructions=spec.instructions,
-        input_text=json.dumps({"case_id": str(case_id), "data": data}, ensure_ascii=False),
+        input_text=json.dumps(
+            {
+                "case_id": str(case_id),
+                "case_brief": await case_brief(session, case_id),
+                "data": data,
+            },
+            ensure_ascii=False,
+        ),
     )
-    return Finding(
+    finding = Finding(
         finding_id=uuid4(),
         case_id=case_id,
         role=spec.role,
         evidence_ids=collect_evidence_ids(data),
         draft=draft,
     )
+    return finding, tuple(data)
