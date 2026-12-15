@@ -174,3 +174,25 @@ async def test_reading_the_same_tool_twice_is_refused_the_second_time(
     async with sessions(db_engine)() as session:
         run = await run_agent(session, case_id, ORDER_INVESTIGATOR, llm)
     assert [c.outcome for c in run.trace.tool_calls] == ["ok", "already_read"]
+
+
+async def test_every_turn_carries_a_brief_without_customer_words_or_identity(
+    db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds]
+) -> None:
+    damaged = scenarios["damaged_item"]
+    case_id = await open_case(db_engine, damaged, "damaged", 1)
+    llm, scripted = model(FINANCE_MARKER, call("finance.payment.read"), finish("ok"))
+    async with sessions(db_engine)() as session:
+        await run_agent(session, case_id, FINANCE, llm)
+
+    for request in scripted.requests:
+        brief = json.loads(request.input_text)["case_brief"]
+        assert brief == {
+            "issue": {
+                "issue_type": "damaged",
+                "scope": "order_line",
+                "sku": "SKU-SPEAKER",
+                "claimed_quantity": 1,
+            }
+        }
+        assert "customer" not in request.input_text.lower().replace("customer-complaint", "")

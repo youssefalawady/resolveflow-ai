@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from resolveflow_api.agents.case_reads import bind_case_tools
+from resolveflow_api.agents.case_reads import bind_case_tools, case_brief
 from resolveflow_api.agents.contracts import AgentRole, Finding, FindingDraft
 from resolveflow_api.agents.llm import StructuredLLM
 from resolveflow_api.agents.roles import RoleSpec, collect_evidence_ids
@@ -96,6 +96,7 @@ async def run_agent(
         raise ValueError("max_steps must be at least 1.")
     started = time.perf_counter()
     tools = await bind_case_tools(session, case_id, spec.role)
+    brief = await case_brief(session, case_id)
     available = [tool.value for tool in tools.available]
     observations: list[dict[str, JsonValue]] = []
     records: list[ToolCallRecord] = []
@@ -108,6 +109,7 @@ async def run_agent(
             input_text=json.dumps(
                 {
                     "case_id": str(case_id),
+                    "case_brief": brief,
                     "available_tools": available,
                     "steps_left": max_steps - step_number + 1,
                     "observations": observations,

@@ -63,6 +63,29 @@ def to_json(value: object) -> JsonValue:
     raise TypeError(f"Cannot convert {type(value).__name__} to JSON.")
 
 
+async def case_brief(session: AsyncSession, case_id: UUID) -> dict[str, JsonValue]:
+    """Short, code-built facts every role may see: what is claimed, not who or why.
+
+    It leaves out the customer's own words (untrusted text) and everything that identifies them.
+    """
+    issue = await session.scalar(select(CaseIssue).where(CaseIssue.case_id == case_id))
+    if issue is None:
+        return {"issue": None}
+    line = (
+        await session.get(OrderLine, issue.order_line_id)
+        if issue.order_line_id is not None
+        else None
+    )
+    return {
+        "issue": {
+            "issue_type": issue.issue_type,
+            "scope": "order_line" if line is not None else "whole_order",
+            "sku": line.sku if line is not None else None,
+            "claimed_quantity": issue.quantity,
+        }
+    }
+
+
 async def case_read_handlers(session: AsyncSession, case_id: UUID) -> dict[ReadTool, ReadHandler]:
     """Build the read handlers for a stored case. Fails if the case has no order."""
     case = await session.get(Case, case_id)
