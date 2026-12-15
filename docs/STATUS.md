@@ -2,6 +2,19 @@
 
 Last updated: **25 November 2026**
 
+## Checkpoint 6, B1 agent foundations (15 December 2026)
+
+- Versioned findings carry application-stamped provenance. Proposals and policy
+  decisions use the existing A3 contracts.
+- All seven roles have case-bound read permissions. A3 retains mutation authority.
+- The structured model adapter validates JSON locally, sets a per-attempt deadline,
+  and bounds transient retries. The scripted fake and mocked OpenAI transport
+  support offline tests. The hosted provider has not been smoke-tested.
+- Full backend pytest suite passed against a dedicated PostgreSQL 17 test database.
+  Ruff lint and format checks and strict mypy passed.
+- Next for the agent stream is B2. Bind trusted case read handlers, implement the
+  roles and coordinator, and call A3 to advance the complaint.
+
 ## A3 policy and case domain
 
 A3 is implemented locally on the GitHub main snapshot `ca36a43`. It includes the
