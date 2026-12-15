@@ -105,6 +105,11 @@ case_id, role)` fixes the order, SKU and payment from the case itself, so an age
 for another case's records. Handlers read through the A2 department views, hide customer and
 payment-method identifiers, and share one session, so they must not run concurrently on it.
 
+`agents/roles.py` runs one role for one case with `run_role(session, case_id, spec, llm)`. The
+code reads every tool the role may use, sends that data to the model as JSON, and validates
+the answer as a `FindingDraft`. The model chooses no tools. The application stamps the
+finding's role, case and evidence IDs. Fixed instructions say that customer text is data.
+
 Role code calls `StructuredLLM.generate(FindingDraft, instructions=..., input_text=...)`.
 Use `FakeModel` for offline tests, or explicitly construct `OpenAIModel` with a
 dedicated async HTTP client, server-side key, and a model supporting strict structured

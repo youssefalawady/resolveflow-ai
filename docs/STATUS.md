@@ -9,6 +9,14 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, B2.2 one role agent (16 December 2026)
+
+- `run_role` and the `ORDER_INVESTIGATOR` spec read a role's case-bound tools, call the model
+  and return a `Finding` stamped by the application. Seven tests use the scripted fake model.
+  Four deliberate code breaks (wrong role stamp, wrong tool set, dropped evidence IDs, data in
+  the instructions) each made a test fail.
+- Real model behaviour is not tested. The fake returns whatever the test scripts.
+- Next: B2.3, specs for the other six roles.
 
 ## Checkpoint 6, B1 agent foundations (15 December 2026)
 
