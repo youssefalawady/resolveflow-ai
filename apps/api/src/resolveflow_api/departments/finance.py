@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from enum import StrEnum
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,13 @@ from resolveflow_api.departments.capabilities import (
 from resolveflow_api.departments.common import require_case, require_case_order, require_positive
 from resolveflow_api.failures import NO_FAILURES, FailureInjector
 from resolveflow_api.models import OrderLine, Payment, Refund
+
+
+class RefundScope(StrEnum):
+    """What the customer asked to be refunded. There is deliberately no default."""
+
+    ITEM = "item"  # one order line, capped at that line's value
+    ORDER = "order"  # the whole order, capped at the captured payment
 
 
 @dataclass(frozen=True)
@@ -64,6 +72,7 @@ class FinanceDepartment:
         *,
         case_id: uuid.UUID,
         payment_id: uuid.UUID,
+        scope: RefundScope,
         amount_minor: int,
         currency: str,
         idempotency_key: str,
@@ -72,11 +81,16 @@ class FinanceDepartment:
     ) -> ActionOutcome:
         require_capability(role, Capability.REFUND_CREATE)
         require_positive(amount_minor, "amount_minor")
+        if scope is RefundScope.ITEM and order_line_id is None:
+            raise ValueError("An item refund must name the order line.")
+        if scope is RefundScope.ORDER and order_line_id is not None:
+            raise ValueError("A whole-order refund must not name an order line.")
         normalized_currency = currency.upper()
         if len(normalized_currency) != 3:
             raise ValueError("currency must be a three-letter ISO code.")
         params = {
             "payment_id": str(payment_id),
+            "scope": scope.value,
             "order_line_id": str(order_line_id) if order_line_id else None,
             "amount_minor": amount_minor,
             "currency": normalized_currency,

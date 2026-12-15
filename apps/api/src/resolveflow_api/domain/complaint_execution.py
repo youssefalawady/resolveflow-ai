@@ -7,7 +7,7 @@ from sqlalchemy import select
 from resolveflow_api.actions import ActionOutcome, MutationAuthorization, get_action_status
 from resolveflow_api.departments.capabilities import DepartmentRole
 from resolveflow_api.departments.delivery import DeliveryDepartment
-from resolveflow_api.departments.finance import FinanceDepartment
+from resolveflow_api.departments.finance import FinanceDepartment, RefundScope
 from resolveflow_api.departments.orders import OrderDepartment
 from resolveflow_api.departments.warehouse import WarehouseDepartment
 from resolveflow_api.domain.case_state import CaseConflict, CaseState
@@ -188,6 +188,8 @@ async def execute_remedy(
             DepartmentRole.FINANCE,
             case_id=case.id,
             payment_id=proposal.payment_id,
+            # an item refund names its line; a delivery fee refund is against the order
+            scope=RefundScope.ITEM if proposal.order_line_id else RefundScope.ORDER,
             amount_minor=proposal.amount_minor,
             currency=proposal.currency,
             order_line_id=proposal.order_line_id,
