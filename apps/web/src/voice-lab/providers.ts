@@ -1,4 +1,4 @@
-import { criticalFieldAccuracy, wordErrorRate } from './metrics'
+import { criticalFieldAccuracy, interpretCorrection, semanticFieldAccuracy, wordErrorRate } from './metrics'
 import type { ProviderResult, TranscriptUpdate, VoiceTestCase } from './types'
 
 const sampleRate = 16_000
@@ -6,13 +6,29 @@ const chunkSamples = 1_600
 
 const delay = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
 
+export class ProviderError extends Error {}
+
+export function safeMessage(error: unknown) {
+  return error instanceof ProviderError ? error.message : 'Recognition failed. Check connectivity and provider configuration.'
+}
+
+export async function verifyAuthentication(provider: ProviderResult['provider']) {
+  await postJson('/api/voice-lab/tokens/' + provider)
+}
+
 async function postJson<T>(path: string): Promise<T> {
   const response = await fetch(path, { method: 'POST' })
   if (!response.ok) {
-    const payload = (await response.json().catch(() => ({}))) as { detail?: string }
-    throw new Error(payload.detail ?? `Token request failed (${response.status})`)
+    const detail = (await response.json().catch(() => ({}))).detail
+    const hint = response.status === 503 ? 'Check local credentials and restart the API.'
+      : /\(401\)|\(403\)/.test(detail) ? 'Access denied. Check key, region and permissions.'
+      : /\(429\)/.test(detail) ? 'Rate or quota limit reached.'
+      : 'Check the API, network and provider status.'
+    throw new ProviderError('Token request failed (' + response.status + '). ' + hint)
   }
-  return (await response.json()) as T
+  const payload = await response.json()
+  if (typeof payload?.token !== 'string' || !payload.token.trim()) throw new ProviderError('Invalid token response.')
+  return payload as T
 }
 
 function resultFor(
@@ -30,6 +46,8 @@ function resultFor(
     finalLatencyMs,
     wordErrorRate: wordErrorRate(testCase.prompt, transcript),
     criticalFieldAccuracy: criticalFieldAccuracy(testCase.criticalFields, transcript),
+    semanticFieldAccuracy: semanticFieldAccuracy(testCase.criticalFields, transcript, testCase.id === 'correction'),
+    interpretation: testCase.id === 'correction' ? interpretCorrection(transcript, testCase.criticalFields[0]) : undefined,
     updates,
     limitation,
   }
@@ -62,16 +80,24 @@ export async function runAzure(
     }
   }
 
-  await new Promise<void>((resolve, reject) => recognizer.startContinuousRecognitionAsync(resolve, reject))
-  for (let offset = 0; offset < pcm16.length; offset += chunkSamples) {
-    const chunk = pcm16.slice(offset, offset + chunkSamples)
-    pushStream.write(chunk.buffer as ArrayBuffer)
-    await delay((chunk.length / sampleRate) * 1000)
+  let cancelled = false
+  recognizer.canceled = (_, event) => {
+    if (event.reason === SpeechSDK.CancellationReason.Error) cancelled = true
   }
-  pushStream.close()
-  await delay(900)
-  await new Promise<void>((resolve, reject) => recognizer.stopContinuousRecognitionAsync(resolve, reject))
-  recognizer.close()
+  try {
+    await new Promise<void>((resolve, reject) => recognizer.startContinuousRecognitionAsync(resolve, reject))
+    for (let offset = 0; offset < pcm16.length && !cancelled; offset += chunkSamples) {
+      const chunk = pcm16.slice(offset, offset + chunkSamples)
+      pushStream.write(chunk.buffer as ArrayBuffer)
+      await delay((chunk.length / sampleRate) * 1000)
+    }
+    pushStream.close()
+    await delay(900)
+    await new Promise<void>((resolve, reject) => recognizer.stopContinuousRecognitionAsync(resolve, reject))
+    if (cancelled) throw new ProviderError('Azure cancelled recognition. Check region, permissions and quota.')
+  } finally {
+    recognizer.close()
+  }
   const transcript = finals.join(' ').trim()
   return resultFor(
     'azure',
@@ -110,48 +136,55 @@ export async function runElevenLabs(
   const startedAt = performance.now()
   const updates: TranscriptUpdate[] = []
 
-  await new Promise<void>((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('ElevenLabs connection timed out')), 10_000)
-    socket.onopen = () => {
-      window.clearTimeout(timeout)
-      resolve()
-    }
-    socket.onerror = () => {
-      window.clearTimeout(timeout)
-      reject(new Error('ElevenLabs WebSocket connection failed'))
-    }
-  })
-
-  const finalResult = new Promise<{ transcript: string; latency: number }>((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('ElevenLabs final transcript timed out')), 15_000)
-    socket.onmessage = (event: MessageEvent<string>) => {
-      const message = JSON.parse(event.data) as { message_type?: string; text?: string }
-      if (message.message_type === 'partial_transcript' && message.text) {
-        updates.push({ text: message.text, elapsedMs: Math.round(performance.now() - startedAt) })
+  let final
+  try {
+    final = await new Promise<{ transcript: string; latency: number }>((resolve, reject) => {
+      const timer = window.setTimeout(() => fail('Connection timed out.'), 10_000)
+      let deadline: number
+      let next: number
+      const clear = () => {
+        window.clearTimeout(timer)
+        window.clearTimeout(deadline)
+        window.clearTimeout(next)
       }
-      if (message.message_type === 'committed_transcript') {
-        window.clearTimeout(timeout)
-        resolve({ transcript: message.text ?? '', latency: Math.round(performance.now() - startedAt) })
+      const fail = (reason: string) => {
+        clear()
+        reject(new ProviderError(reason))
       }
-    }
-    socket.onerror = () => {
-      window.clearTimeout(timeout)
-      reject(new Error('ElevenLabs transcription failed'))
-    }
-  })
-
-  for (let offset = 0; offset < pcm16.length; offset += chunkSamples) {
-    const chunk = pcm16.slice(offset, offset + chunkSamples)
-    socket.send(
-      JSON.stringify({
-        message_type: 'input_audio_chunk',
-        audio_base_64: bytesToBase64(chunk),
-        commit: offset + chunkSamples >= pcm16.length,
-      }),
-    )
-    await delay((chunk.length / sampleRate) * 1000)
+      const send = (offset: number) => {
+        if (socket.readyState !== WebSocket.OPEN) return fail('Connection interrupted.')
+        const chunk = pcm16.slice(offset, offset + chunkSamples)
+        const commit = offset + chunkSamples >= pcm16.length
+        socket.send(JSON.stringify({
+          message_type: 'input_audio_chunk', audio_base_64: bytesToBase64(chunk), commit,
+        }))
+        if (!commit) next = window.setTimeout(() => send(offset + chunkSamples), 100)
+      }
+      socket.onopen = () => {
+        window.clearTimeout(timer)
+        deadline = window.setTimeout(() => fail('Transcript timed out.'), 15000 + pcm16.length / 16)
+        send(0)
+      }
+      socket.onerror = socket.onclose = () => fail('Connection closed before final transcript.')
+      socket.onmessage = (event: MessageEvent<string>) => {
+        try {
+          const message = JSON.parse(event.data)
+          const elapsedMs = Math.round(performance.now() - startedAt)
+          if (message.message_type === 'partial_transcript' && message.text) {
+            updates.push({ text: message.text, elapsedMs })
+          } else if (message.message_type === 'committed_transcript') {
+            clear()
+            resolve({ transcript: message.text ?? '', latency: elapsedMs })
+          } else if (/error|quota|denied|limit/.test(message.message_type)) {
+            fail('Stream rejected. Check access, audio format and quota.')
+          }
+        } catch {
+          fail('Invalid streaming response.')
+        }
+      }
+    })
+  } finally {
+    socket.close()
   }
-  const final = await finalResult
-  socket.close()
   return resultFor('elevenlabs', testCase, final.transcript, updates, final.latency)
 }

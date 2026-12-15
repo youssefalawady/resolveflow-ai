@@ -7,6 +7,7 @@ from pydantic import SecretStr
 from resolveflow_api.config import Settings, get_settings
 from resolveflow_api.main import app
 from resolveflow_api.routes import voice_lab
+from resolveflow_api.services import provider_tokens
 from resolveflow_api.services.provider_tokens import ElevenLabsToken
 
 
@@ -93,3 +94,13 @@ def test_elevenlabs_token_endpoint_returns_single_use_token(
 
     assert response.status_code == 200
     assert response.json() == {"token": "single-use-token", "expires_in_seconds": 900}
+
+
+def test_invalid_token_payload_is_not_authentication(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    override_settings(Settings(elevenlabs_api_key=SecretStr("test-only")))
+    monkeypatch.setattr(provider_tokens, "_post", lambda *_: b'{"token":null}')
+    response = client.post("/voice-lab/tokens/elevenlabs")
+    assert response.status_code == 502
+    assert "test-only" not in response.text
