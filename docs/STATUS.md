@@ -4,10 +4,10 @@ Last updated: **16 December 2026**
 
 ## Checkpoint 8 development candidate
 
-The [CP8 validation report](CHECKPOINT_8_VALIDATION_REPORT.md) supersedes the earlier pending implementation notes for voice. The work is based on PR #16 and remains local pending approval. It does not change the CP3 evidence or close the CP3 owner review.
+The [CP8 validation report](CHECKPOINT_8_VALIDATION_REPORT.md) supersedes the earlier pending implementation notes for voice. The branch depends on PR #16 and needs a separate team review before merging. It does not change the CP3 evidence or close the CP3 owner review.
 
 - The /call test page uses direct Scribe v3 Live streaming, Azure Neural playback, local speech activity detection, correction and explicit agreement, the existing complaint API and staff leases. Hosted intake is optional. The pre-case handoff registry is temporary and single-process.
-- Native checks passed 208 backend and 66 frontend tests, migration and drift checks, lint, type checks, build, CP3 verification and 84 offline evaluation trials. An Edge test with simulated speech services persisted a resolved case and one refund. Another browser test observed an exclusive case claim and stopped automation.
+- Native checks passed 208 backend and 67 frontend tests, migration and drift checks, lint, type checks, build, Compose configuration validation, CP3 verification and 84 offline evaluation trials. An Edge test with simulated speech services persisted a resolved case and one refund. Another browser test observed an exclusive case claim and stopped automation.
 - Physical evidence includes Azure playback and a waiting handoff after failed recognition. The first live export does not establish successful STT or physical interruption latency. See the validation report for the distinction between live and simulated evidence.
 
 Next voice gate is a measured microphone retest covering recognition, correction, barge-in and a real confirmed case. Keep CP8 open until the evidence and team review are complete.

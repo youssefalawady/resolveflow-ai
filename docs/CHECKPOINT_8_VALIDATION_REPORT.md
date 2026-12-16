@@ -83,14 +83,16 @@ node docs/evidence/verify-cp8.mjs evaluation.json "$env:TEMP/combined.json" "$HO
 
 ## Validation log
 
-Local run on Windows, Python 3.12, PostgreSQL 17.12 and Node 24. No shared database was used. Both Alembic revisions applied and alembic check found no drift. Native API docs, liveness, readiness, the call page and proxied readiness returned HTTP 200. Docker and Compose executables were unavailable. Only the Compose YAML and API configuration were inspected.
+Local run on Windows, Python 3.12, PostgreSQL 17.12 and Node 24. No shared database was used. Both Alembic revisions applied and alembic check found no drift. Native API docs, liveness, readiness, the call page and proxied readiness returned HTTP 200. Standalone Docker Compose 5.8.1 passed config --quiet with both .env.example and local settings. Docker container startup remains unverified.
+
+The optional hosted intake endpoint returned HTTP 503 when agents were switched off. The controller now continues with local intake in this specific case. Edge confirmed that the Arabic typed turn reached order confirmation for 4217. Complaint submission errors still stop the flow without retrying the mutation.
 
 | Check | Result |
 |---|---|
 | Ruff lint, formatting, mypy | Pass, 81 files formatted and 57 typed |
 | Pytest | 208 passed, 0 failed, 0 skipped, one OpenTelemetry deprecation warning |
 | ESLint, TypeScript, production build | Pass |
-| Vitest | 66 passed, 0 failed, 0 skipped, including the existing 22 tests |
+| Vitest | 67 passed, 0 failed, 0 skipped, including the existing 22 tests |
 | CP3 verifier | Reproduced 10/11 Azure and 11/11 ElevenLabs semantic fields |
 | Fixed and adaptive evaluation | Each matched 42/42 offline trials covering 21 Arabic and 21 English cases. Zero policy violations, duplicates or execution errors |
 | CP8 export verifier | Attached an unreferenced live session to the separate 84-trial report without inventing scores |
