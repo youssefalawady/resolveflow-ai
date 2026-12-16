@@ -2,6 +2,21 @@
 
 Last updated: **16 December 2026**
 
+## Team integration on 16 December
+
+This summary supersedes older branch-specific next steps and PR states below. Checkpoints 1 and 2 merged in #1 and #2. The integration candidate includes the following work.
+
+- A (4, 5, 7) supplies seeded PostgreSQL records, draft policy decisions, departmental actions and a recoverable text workflow. The text API accepts confirmed fields.
+- B (6, 10) adds optional review (#13), separate intake (#14) and fixed versus adaptive evaluation (b3/evaluation). Hosted agents are disabled by default.
+- C (3, 8) combines the original lab (#3) with paired evidence (#10). Owner review remains open. There is no live voice bridge to the text workflow.
+- D (9, 10) can use the escalated-case queue and staff leases (#15). Customer calls, dashboard, live human takeover, deployment and rehearsal remain open.
+
+The staff tip includes intake and agent review. The evaluation merge preserved both graph strategies and API review. Resolving the CP3 status conflict kept the newer date, the agent sections and the voice findings. Compose now forwards optional agent and staff settings only to the API.
+
+Local verification on Python 3.12, disposable PostgreSQL 17.12 and Node 24 passed 205 backend tests and 22 frontend tests, lint, format, type checks, web build and offline CP3 verification. Alembic upgraded from zero to 20261215_0002 with no drift. API docs, liveness, readiness, web, lab and proxied readiness/provider status returned HTTP 200. Compose was checked statically because Docker was unavailable. No new hosted speech, microphone or LLM experiments were run.
+
+Next integration gate is another team member's review under [team rules](TEAM_SPLIT.md).
+
 ## Checkpoint 10, B3 text evaluation (16 December 2026)
 
 - Added the fixed investigation strategy and the paired bilingual evaluation CLI.

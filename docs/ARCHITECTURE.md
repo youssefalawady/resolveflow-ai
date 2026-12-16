@@ -2,7 +2,7 @@
 
 ## Status
 
-The Checkpoint 2 foundation is implemented: Docker Compose runs PostgreSQL 17, a Python 3.12/FastAPI service, and a Node 24/React service; Alembic owns schema migrations, both applications have automated quality checks, and GitHub Actions mirrors them. The complaint domain, agent workflow, voice layer, provider adapters, and staff/customer features below remain proposed until their checkpoints. Technology/provider details must still be validated against current official documentation before each integration.
+The local stack uses PostgreSQL 17, Alembic, Python 3.12/FastAPI and Node 24/React. The text API persists a deterministic complaint decision before optional background agent review. Free-text intake proposes fields separately. The [evaluation](EVALUATION.md) uses confirmed fixtures and an offline model with the same workflow and business services. Staff can lease escalated cases through the API. React currently exposes health and the isolated speech experiment. The live customer session and staff UI described below remain design targets.
 
 ## Design goals
 
