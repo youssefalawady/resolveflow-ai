@@ -64,12 +64,24 @@ export class MemoryAudioCapture {
   private worklet: AudioWorkletNode | null = null
   private mute: GainNode | null = null
   private frames: Float32Array[] = []
+  private disposed = false
 
   async start(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    try {
+      if (this.disposed) throw new Error('Recording cancelled')
+      await this.connect(this.stream)
+    } catch (error) {
+      this.dispose()
+      throw error
+    }
+  }
+
+  private async connect(stream: MediaStream) {
     this.context = new AudioContext()
     await this.context.audioWorklet.addModule('/pcm-capture-worklet.js')
-    this.source = this.context.createMediaStreamSource(this.stream)
+    if (this.disposed) throw new Error('Recording cancelled')
+    this.source = this.context.createMediaStreamSource(stream)
     this.worklet = new AudioWorkletNode(this.context, 'pcm-capture')
     this.mute = this.context.createGain()
     this.mute.gain.value = 0
@@ -80,18 +92,30 @@ export class MemoryAudioCapture {
     this.source.connect(this.worklet).connect(this.mute).connect(this.context.destination)
   }
 
-  async stop(): Promise<CapturedAudio> {
-    if (!this.context || !this.stream) throw new Error('Recording has not started')
-    const inputRate = this.context.sampleRate
-    this.stream.getTracks().forEach((track) => track.stop())
+  dispose() {
+    this.disposed = true
+    this.stream?.getTracks().forEach((track) => track.stop())
+    if (this.worklet) this.worklet.port.onmessage = null
     this.source?.disconnect()
     this.worklet?.disconnect()
     this.mute?.disconnect()
-    await this.context.close()
-    const pcm16 = toPcm16(resample(mergeFrames(this.frames), inputRate))
-    const blob = wavBlob(pcm16)
+    void this.context?.close()
     this.context = null
     this.stream = null
+    this.worklet = null
+    this.source = null
+    this.mute = null
+    this.frames = []
+  }
+
+  async stop(): Promise<CapturedAudio> {
+    if (!this.context || !this.stream) throw new Error('Recording has not started')
+    const inputRate = this.context.sampleRate
+    const frames = this.frames
+    this.dispose()
+    const pcm16 = toPcm16(resample(mergeFrames(frames), inputRate))
+    if (!pcm16.length) throw new Error('No audio captured. Please record again.')
+    const blob = wavBlob(pcm16)
     return {
       pcm16,
       durationMs: Math.round((pcm16.length / outputSampleRate) * 1000),

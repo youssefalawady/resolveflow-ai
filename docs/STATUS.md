@@ -141,7 +141,7 @@ and A2 services. The local archive includes this work.
 
 **Checkpoint 3 — Early voice feasibility experiment**
 
-Status: in progress on `setup/voice-feasibility`. The isolated browser experiment, secure local token exchange, fixed synthetic test set, measurement functions, two-way browser reply controls, correction record, and two-failure structured handoff are implemented and tested. Real Azure/ElevenLabs credentials, human-spoken measurements, and the resulting provider decision remain intentionally pending, so this checkpoint is not complete.
+**Local pass pending owner review.** PR #3 merged on 14 December. The [validation follow-up](CHECKPOINT_3_VALIDATION_REPORT.md) on `feature/track-c-cp3-validation` reproduced all 14 evaluations offline. ElevenLabs retained 11/11 semantic fields and Azure retained 10/11. Recommend ElevenLabs as provisional primary and Azure for optional single-language fallback. Rotate previously shared keys before hosted use.
 
 ## Verified starting state
 
@@ -201,19 +201,18 @@ These host observations describe this machine on the date above. The verified co
 
 - `apps/web/src/voice-lab`: consent-gated in-memory capture, 16 kHz PCM conversion, fixed Arabic/English/mixed test cases, same-clip provider replay, latency/WER/critical-field metrics, correction capture, browser reply/interruption controls, JSON export, and handoff event.
 - `apps/api/.../voice_lab.py`: provider configuration status and short-lived token endpoints; long-lived keys are never returned to the browser.
-- `docs/VOICE_FEASIBILITY.md`: official source review, provider limitations, fair protocol, test set, empty truthful results table, and decision gate.
+- `docs/VOICE_FEASIBILITY.md`: official source review, provider limitations, fair protocol, test set, paired results, and decision gate.
 - LiveKit is deferred to full voice integration so transport behavior does not confound this recognition comparison.
 - No hosted key, personal recording, or invented measurement is present in the repository.
 
-## Checkpoint 3 verification so far
+## Checkpoint 3 verification on 15 December
 
 - Backend Ruff lint/format: passed.
-- Backend strict mypy: passed for ten source files.
-- Backend tests: nine passed, including route registration, secret non-disclosure, missing-configuration behavior, short-token responses, health, and readiness behavior.
+- Strict mypy passed for 31 source files. Six voice API cases passed. Full pytest passed 41 and skipped 48 because PostgreSQL was unavailable. Liveness returned 200 and readiness 503. Docker and applied migrations remain unverified locally.
 - Frontend ESLint and TypeScript: passed.
-- Frontend tests: seven passed across three files, including normalization/metrics, consent/configuration UI, handoff generation, and foundation behavior.
+- All 22 frontend tests passed on Node 24.24.0, including microphone cleanup on failed setup and late permission. Physical playback remains unverified in this audit.
 - Frontend production build: passed. The Azure SDK is dynamically loaded only for its provider run.
-- Real microphone/provider behavior: pending human trial; automated checks are not represented as hosted-provider evidence.
+- Real trials covered all seven prompts once per provider. No failed calls. Browser cancellation and handoff verified in simulation.
 
 ## Checkpoint 4, part A1 (data layer) - done on `checkpoint/4-data-layer`
 
@@ -255,10 +254,10 @@ These host observations describe this machine on the date above. The verified co
 
 - University submission date is not confirmed; the target currently ends 22 December 2026.
 - Draft policy windows, monetary limits, return rules, and evidence requirements need team approval.
-- Speech-to-text performance for Egyptian Arabic, code-switching, numbers, interruption, and latency is unmeasured.
-- LiveKit, LangGraph, ElevenLabs, Azure speech, and LLM provider integrations are unverified in this repository; current APIs, quotas, prices, and compatibility must be checked before implementation.
+- One recording per prompt limits generalization. Confirm numbers and clarify ambiguous intent.
+- Azure and ElevenLabs token issuance passed. Streaming recognition passed on the sample. LiveKit, LangGraph and LLM integrations remain unverified; current APIs, quotas, prices, and compatibility must be checked before implementation.
 - Authentication, customer identity verification, audio/transcript retention, and staff approval roles need decisions.
-- Remote CI has not run yet because the workflow is new on an unmerged stacked branch; do not report remote CI as passed until GitHub produces a successful run after review/merge.
+- Remote CI for this local follow-up has not run.
 - Four weeks is aggressive for full voice, takeover, reliability, and a 40-case evaluation; internal feature gates and scope protection are essential.
 
 ## Checkpoint history
@@ -267,18 +266,9 @@ These host observations describe this machine on the date above. The verified co
 |---|---|---|
 | 1. Documentation/contracts | Complete | Six documentation files committed and pushed on the setup branch; link/whitespace/topic checks passed; pull request #1 opened and left unmerged |
 | 2. Development environment | Complete locally / PR open | Three healthy containers; migration at head; six automated tests plus lint/type/build and HTTP checks passed; pull request #2 opened and left unmerged; first remote CI run pending |
-| 3. Voice feasibility | In progress | Lab and automated checks complete locally; real same-clip trials and provider decision pending |
-| 4–10 | Not started | See `docs/PROJECT_PLAN.md` |
+| 3. Voice feasibility | PASS pending approval | 14 live attempts, comparison and decision in the validation report |
+| 4–10 | See individual workstreams | A1–A3 progress above and [team split](TEAM_SPLIT.md) |
 
 ## Next voice checkpoint
 
-Finish only **Checkpoint 3: early voice feasibility experiment**; do not start complaint logic yet.
-
-The next human actions are intentionally small:
-
-1. Create free/test Azure Speech and ElevenLabs resources if the team approves their terms; do not purchase a tier yet.
-2. Put the three values named in `.env.example` into the ignored local `.env` file yourself; never paste them into chat or commit them.
-3. Restart the API, open <http://localhost:5173/voice-lab>, allow microphone access, and run the seven synthetic prompts against both providers using the protocol in `docs/VOICE_FEASIBILITY.md`.
-4. Share only the exported measurement JSON files, not raw audio or credentials, so results and the provider decision can be documented.
-
-Checkpoint 3 remains deliberately unfinished until those measurements exist. Do not couple this lab to complaint logic, start Checkpoint 4, or report a provider winner before the data is collected.
+Checkpoint 3 owner review of the paired evidence and provisional decision is the remaining Track C gate. Work is limited to CP3 by owner instruction.

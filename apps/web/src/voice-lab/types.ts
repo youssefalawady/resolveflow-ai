@@ -22,6 +22,8 @@ export type ProviderResult = {
   finalLatencyMs: number | null
   wordErrorRate: number
   criticalFieldAccuracy: number
+  semanticFieldAccuracy?: number
+  interpretation?: { selected: string | null; correct: boolean; needsReview: boolean }
   updates: TranscriptUpdate[]
   limitation?: string
 }

@@ -1,0 +1,3 @@
+provider,authentication,attempts,successes,failures,failure_rate,mean_wer,mean_original_field_accuracy,mean_semantic_field_accuracy,semantic_fields_matched,semantic_fields_total,pooled_semantic_accuracy,correction_accuracy,correction_cases,median_partial_ms,median_final_ms,mean_partial_ms,mean_final_ms
+azure,token_issued,7,7,0,0,0.2738095238,0.8571428571,0.9285714286,10,11,0.9090909091,1,1,2897,6513,2711.143,6583.429
+elevenlabs,token_issued,7,7,0,0,0.4064625850,0.9285714286,1,11,11,1,1,1,2217,6832,2283.714,7012.429
