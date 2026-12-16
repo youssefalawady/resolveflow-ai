@@ -306,3 +306,12 @@ The following require measured evidence or team confirmation, not guesswork:
 - retention of transcripts/audio;
 - whether LangGraph persistence meets recovery needs directly or should wrap a custom domain checkpoint store;
 - whether Redis is justified by realtime presence/queueing after PostgreSQL-based options are tested.
+
+### Text evaluation (B3)
+
+The adaptive and fixed strategies use the same intake, agreement and execution
+workflow. The fixed strategy runs the four investigation roles in sequence,
+giving each role all of its allowed read tools before it produces a finding.
+It shares the B2 reconciliation and handoff rules and records the same agent
+events. The harness uses bilingual fixtures in a disposable PostgreSQL database
+and scores the persisted outcome. See [evaluation](EVALUATION.md).

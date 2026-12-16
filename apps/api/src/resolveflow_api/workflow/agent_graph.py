@@ -17,7 +17,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 from uuid import UUID, uuid4
 
 from langgraph.graph import END, START, StateGraph
@@ -40,6 +40,7 @@ from resolveflow_api.agents.loop import (
     AgentStepLimit,
     AgentTrace,
     run_agent,
+    run_fixed_agent,
 )
 from resolveflow_api.agents.roles import ESCALATION, INVESTIGATORS
 from resolveflow_api.domain.case_state import TERMINAL_STATES, CaseState
@@ -50,6 +51,7 @@ from resolveflow_api.models import Case, CaseEvent
 
 SessionFactory = async_sessionmaker[AsyncSession]
 Clock = Callable[[], datetime]
+ReviewStrategy = Literal["adaptive", "fixed"]
 
 
 @dataclass(frozen=True)
@@ -118,11 +120,13 @@ class AgentWorkflow:
         *,
         clock: Clock = _now,
         max_steps: int = DEFAULT_MAX_STEPS,
+        strategy: ReviewStrategy = "adaptive",
     ) -> None:
         self.sessions = sessions
         self.llm = llm
         self.clock = clock
         self.max_steps = max_steps
+        self.strategy = strategy
         self.graph = self._build()
 
     # --- public ---------------------------------------------------------------------------
@@ -217,6 +221,10 @@ class AgentWorkflow:
                 or AgentRole.COORDINATOR in saved.failures
             ):
                 return {"plan": []}
+            if self.strategy == "fixed":
+                roles = tuple(candidates)
+                await self._save(case_id, state, plan=(len(rounds), roles, "Fixed role sequence."))
+                return {"plan": [role.value for role in roles]}
             findings = [stored.finding for stored in saved.findings.values()]
             try:
                 step = await choose_roles(session, case_id, self.llm, findings, candidates)
@@ -230,7 +238,10 @@ class AgentWorkflow:
     async def _consult(self, state: GraphState) -> dict[str, Any]:
         case_id = UUID(state["case_id"])
         roles = [AgentRole(value) for value in state["plan"]]
-        results = await asyncio.gather(*(self._run_role(case_id, role) for role in roles))
+        if self.strategy == "fixed":
+            results = [await self._run_role(case_id, role) for role in roles]
+        else:
+            results = await asyncio.gather(*(self._run_role(case_id, role) for role in roles))
         await self._save(case_id, state, results=results)
         return {"plan": []}
 
@@ -238,6 +249,8 @@ class AgentWorkflow:
         async with self.sessions() as session:  # one session per concurrent role
             try:
                 spec = ESCALATION if role == AgentRole.ESCALATION else INVESTIGATORS[role]
+                if self.strategy == "fixed":
+                    return RoleResult(role, await run_fixed_agent(session, case_id, spec, self.llm))
                 return RoleResult(
                     role,
                     await run_agent(session, case_id, spec, self.llm, max_steps=self.max_steps),
