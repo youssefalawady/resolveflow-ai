@@ -116,6 +116,10 @@ tools outside the role, runs each tool once, requires a read before finishing an
 step budget (default 4). `agents/roles.py` keeps the older `run_role`, which reads every tool in
 a fixed order, as the building block for the fixed-workflow baseline.
 
+`routes/complaints.py` starts that review in a FastAPI background task after a complaint is
+created, and `workflow/runtime.py` builds it from `AGENTS_PROVIDER` and `AGENTS_MODEL`. Agent
+output is internal and is never part of the customer response.
+
 `workflow/agent_graph.py` is the LangGraph review of one case: `plan -> consult -> plan -> ...
 -> reconcile -> handoff`. The coordinator model names roles (`CoordinatorStep`); code keeps
 real, unconsulted ones and stops after three rounds. The chosen roles run concurrently, each

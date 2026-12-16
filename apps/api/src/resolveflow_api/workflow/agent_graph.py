@@ -81,6 +81,8 @@ class AgentOutcome:
     escalation_reason: str | None
     # Written by code, not by a model, when the escalation role could not write one.
     handoff_fallback: str | None = None
+    # True once the review has reconciled; false while it is still running or was interrupted.
+    complete: bool = False
 
 
 def handoff_fallback(
@@ -175,6 +177,7 @@ class AgentWorkflow:
             rounds=tuple(state.plans[number] for number in sorted(state.plans)),
             escalation_reason=reason,
             handoff_fallback=fallback,
+            complete=state.reconciliation is not None,
         )
 
     # --- graph ----------------------------------------------------------------------------

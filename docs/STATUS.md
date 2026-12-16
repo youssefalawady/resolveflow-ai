@@ -9,6 +9,19 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, agents in the API (16 December 2026)
+
+- `POST /complaints` now starts the agent review after the response is sent, when
+  `AGENTS_PROVIDER=anthropic`. The customer's answer is A3's alone and never waits for agents.
+  Default is `off`, so tests, CI and a fresh checkout never call a hosted model.
+- `GET /complaints/{id}/agents` returns findings, traces, failures and `complete`;
+  `POST /complaints/{id}/agents/review` runs or resumes the review and waits. Both check the
+  customer reference and exist only in development and test, because findings are internal. Staff
+  access comes with the staff API.
+- A crash in the background review is logged by error type only and leaves the case as A3 decided.
+- Duplicate submissions start no new review (the review is also idempotent by its events).
+- Not verified by an automated test: a real hosted model through the HTTP route.
+
 ## Checkpoint 6, B2 agent cooperation (16 December 2026)
 
 - B2.2b: `run_agent` lets a role choose its read tools inside fixed limits.
