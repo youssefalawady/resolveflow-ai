@@ -9,6 +9,26 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, staff API (16 December 2026)
+
+- `GET /staff/queue` lists escalated cases (high priority first, oldest first; `include_closed`
+  to see finished ones). `GET /staff/cases/{id}` shows the issue, escalation reason and priority,
+  the handoff note, the agents' findings, the claim status and the event timeline. It does not
+  show the customer reference.
+- `POST /staff/cases/{id}/claim` takes the case for a lease (60 to 3600 s, default 900). Claiming
+  again as the holder renews it; another person is refused with 409 until the lease ends.
+  `release` puts it back with a note. `close` records `resolved_by_staff`, `customer_contacted` or
+  `no_action_needed` with a note and removes it from the queue. Closing twice is safe.
+- Staff actions are `case_events` with `actor_type="staff"` (`staff.claimed`, `staff.released`,
+  `staff.closed`), so there is no schema change. The claim is decided under a `FOR UPDATE` lock on
+  the case row; a test with five simultaneous claims gets exactly one winner and a gap-free trail.
+- Closing does not change the case state (ESCALATED is final for the automatic workflow) and staff
+  cannot move money or stock from these routes. A staff refund or replacement is not built.
+- Access: `STAFF_TOKEN` bearer token plus a self-declared `X-Staff-Id`. With no token the routes
+  exist only in development and test. This is a shared secret, not per-person accounts: the staff
+  id is not proven. Real accounts are not built.
+- Not done: no UI yet; the customer is not told when staff close a case.
+
 ## Checkpoint 6, Intake agent (16 December 2026)
 
 - `POST /complaints/intake` takes the customer's free text and returns proposed fields (order, line,
