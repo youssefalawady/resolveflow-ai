@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,13 @@ class Settings(BaseSettings):
     azure_speech_key: SecretStr | None = None
     azure_speech_region: str | None = None
     elevenlabs_api_key: SecretStr | None = None
+    # Agents are off unless the operator opts in. The Anthropic credential itself is read by the
+    # SDK from ANTHROPIC_API_KEY or `ant auth login`, never stored in settings.
+    agents_provider: Literal["off", "anthropic"] = "off"
+    agents_model: str = "claude-sonnet-5-5"
+    # Staff routes need this bearer token outside development and test; unset means they are
+    # closed there. A shared token only proves "staff"; the staff id is self-declared.
+    staff_token: SecretStr | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

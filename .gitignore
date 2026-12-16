@@ -215,6 +215,7 @@ apps/web/coverage/
 apps/web/.vite/
 
 # Local tooling
+/evaluation.json
 .DS_Store
 *.swp
 

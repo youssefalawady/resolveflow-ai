@@ -1,6 +1,42 @@
 # Project Status
 
-Last updated: **25 November 2026**
+Last updated: **16 December 2026**
+
+## Team integration on 16 December
+
+This summary supersedes older branch-specific next steps and PR states below. Checkpoints 1 and 2 merged in #1 and #2. The integration candidate includes the following work.
+
+- A (4, 5, 7) supplies seeded PostgreSQL records, draft policy decisions, departmental actions and a recoverable text workflow. The text API accepts confirmed fields.
+- B (6, 10) adds optional review (#13), separate intake (#14) and fixed versus adaptive evaluation (b3/evaluation). Hosted agents are disabled by default.
+- C (3, 8) combines the original lab (#3) with paired evidence (#10). Owner review remains open. There is no live voice bridge to the text workflow.
+- D (9, 10) can use the escalated-case queue and staff leases (#15). Customer calls, dashboard, live human takeover, deployment and rehearsal remain open.
+
+The staff tip includes intake and agent review. The evaluation merge preserved both graph strategies and API review. Resolving the CP3 status conflict kept the newer date, the agent sections and the voice findings. Compose now forwards optional agent and staff settings only to the API.
+
+PR #16 review changes require a durable reconciliation event before a customer can
+accept or execute a remedy for cases submitted with agents enabled. An interrupted
+review can be resumed through the review endpoint. Human requests remain available
+while a review is pending. The fixed evaluation arm now runs A3 with zero model
+calls. The earlier fixed-role tool-count figures describe the old benchmark.
+
+Local verification on Python 3.12, disposable PostgreSQL 17.12 and Node 24 passed 205 backend tests and 22 frontend tests, lint, format, type checks, web build and offline CP3 verification. Alembic upgraded from zero to 20261215_0002 with no drift. API docs, liveness, readiness, web, lab and proxied readiness/provider status returned HTTP 200. Compose was checked statically because Docker was unavailable. No new hosted speech, microphone or LLM experiments were run.
+
+Next integration gate is another team member's review under [team rules](TEAM_SPLIT.md).
+
+## Checkpoint 10, B3 text evaluation (16 December 2026)
+
+- Added the fixed investigation strategy and the paired bilingual evaluation CLI.
+- Added 21 versioned fixtures with independent expectations for policy, case state,
+  refunds, shipments, reservations, duplicate submissions and recovery.
+- On Windows with PostgreSQL 17.12, 164 backend tests passed. Ruff, formatting, strict
+  mypy and Alembic drift checks passed.
+- Both strategies matched 42 of 42 Arabic and English trials with zero recorded
+  duplicate cases or actions and zero policy violations. The fixed strategy made
+  246 tool calls in completed findings. Adaptive made 86. These runs used an
+  offline model double.
+- Frontend checks could not start because npm registry downloads were blocked.
+- The next evaluation step is to run the paired scenarios with the selected hosted model
+  after the team agrees on a provider configuration and budget.
 
 ## Checkpoint 6, B2.1 case-bound reads (15 December 2026)
 
@@ -9,6 +45,57 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, staff API (16 December 2026)
+
+- `GET /staff/queue` lists escalated cases (high priority first, oldest first; `include_closed`
+  to see finished ones). `GET /staff/cases/{id}` shows the issue, escalation reason and priority,
+  the handoff note, the agents' findings, the claim status and the event timeline. It does not
+  show the customer reference.
+- `POST /staff/cases/{id}/claim` takes the case for a lease (60 to 3600 s, default 900). Claiming
+  again as the holder renews it; another person is refused with 409 until the lease ends.
+  `release` puts it back with a note. `close` records `resolved_by_staff`, `customer_contacted` or
+  `no_action_needed` with a note and removes it from the queue. Closing twice is safe.
+- Staff actions are `case_events` with `actor_type="staff"` (`staff.claimed`, `staff.released`,
+  `staff.closed`), so there is no schema change. The claim is decided under a `FOR UPDATE` lock on
+  the case row; a test with five simultaneous claims gets exactly one winner and a gap-free trail.
+- Closing does not change the case state (ESCALATED is final for the automatic workflow) and staff
+  cannot move money or stock from these routes. A staff refund or replacement is not built.
+- Access: `STAFF_TOKEN` bearer token plus a self-declared `X-Staff-Id`. With no token the routes
+  exist only in development and test. This is a shared secret, not per-person accounts: the staff
+  id is not proven. Real accounts are not built.
+- Not done: no UI yet; the customer is not told when staff close a case.
+
+## Checkpoint 6, Intake agent (16 December 2026)
+
+- `POST /complaints/intake` takes the customer's free text and returns proposed fields (order, line,
+  quantity, issue type, language), a list of what is still missing, follow-up questions and a
+  read-back sentence. It opens no case and changes nothing.
+- The model only proposes. Code keeps a value only if it matches the customer's own orders (the order
+  number must be one of theirs, the quantity cannot exceed what was ordered, a late delivery has no
+  line). Questions and the read-back come from fixed Arabic and English templates, so no model text
+  reaches the customer. The customer confirms the read-back, then the client calls `POST /complaints`.
+- The model sees only the customer's words and their last 10 orders (numbers, status, line
+  descriptions and quantities). It never sees the customer reference, payment data or other customers.
+- Needs `AGENTS_PROVIDER=anthropic`; with agents off it returns 503. A model failure returns 502.
+- Live check (Sonnet 5.5, 6 sentences, by hand): English and Arabic damage reports were read
+  correctly; "hi" and "I want a person" were handled; an order number that is not the customer's
+  is no longer swapped for their only order; "refund me 99999" only became `refund_request`, with
+  no amount accepted. Six sentences is not an accuracy measurement.
+- Not done: the route is development and test only, like the other agent routes.
+
+## Checkpoint 6, agents in the API (16 December 2026)
+
+- `POST /complaints` now starts the agent review after the response is sent, when
+  `AGENTS_PROVIDER=anthropic`. The customer's answer is A3's alone and never waits for agents.
+  Default is `off`, so tests, CI and a fresh checkout never call a hosted model.
+- `GET /complaints/{id}/agents` returns findings, traces, failures and `complete`;
+  `POST /complaints/{id}/agents/review` runs or resumes the review and waits. Both check the
+  customer reference and exist only in development and test, because findings are internal. Staff
+  access comes with the staff API.
+- A crash in the background review is logged by error type only and leaves the case as A3 decided.
+- Duplicate submissions start no new review (the review is also idempotent by its events).
+- Not verified by an automated test: a real hosted model through the HTTP route.
+
 ## Checkpoint 6, B2 agent cooperation (16 December 2026)
 
 - B2.2b: `run_agent` lets a role choose its read tools inside fixed limits.
@@ -75,7 +162,7 @@ and A2 services. The local archive includes this work.
 
 **Checkpoint 3 — Early voice feasibility experiment**
 
-Status: in progress on `setup/voice-feasibility`. The isolated browser experiment, secure local token exchange, fixed synthetic test set, measurement functions, two-way browser reply controls, correction record, and two-failure structured handoff are implemented and tested. Real Azure/ElevenLabs credentials, human-spoken measurements, and the resulting provider decision remain intentionally pending, so this checkpoint is not complete.
+**Local pass pending owner review.** PR #3 merged on 14 December. The [validation follow-up](CHECKPOINT_3_VALIDATION_REPORT.md) on `feature/track-c-cp3-validation` reproduced all 14 evaluations offline. ElevenLabs retained 11/11 semantic fields and Azure retained 10/11. Recommend ElevenLabs as provisional primary and Azure for optional single-language fallback. Rotate previously shared keys before hosted use.
 
 ## Verified starting state
 
@@ -135,19 +222,18 @@ These host observations describe this machine on the date above. The verified co
 
 - `apps/web/src/voice-lab`: consent-gated in-memory capture, 16 kHz PCM conversion, fixed Arabic/English/mixed test cases, same-clip provider replay, latency/WER/critical-field metrics, correction capture, browser reply/interruption controls, JSON export, and handoff event.
 - `apps/api/.../voice_lab.py`: provider configuration status and short-lived token endpoints; long-lived keys are never returned to the browser.
-- `docs/VOICE_FEASIBILITY.md`: official source review, provider limitations, fair protocol, test set, empty truthful results table, and decision gate.
+- `docs/VOICE_FEASIBILITY.md`: official source review, provider limitations, fair protocol, test set, paired results, and decision gate.
 - LiveKit is deferred to full voice integration so transport behavior does not confound this recognition comparison.
 - No hosted key, personal recording, or invented measurement is present in the repository.
 
-## Checkpoint 3 verification so far
+## Checkpoint 3 verification on 15 December
 
 - Backend Ruff lint/format: passed.
-- Backend strict mypy: passed for ten source files.
-- Backend tests: nine passed, including route registration, secret non-disclosure, missing-configuration behavior, short-token responses, health, and readiness behavior.
+- Strict mypy passed for 31 source files. Six voice API cases passed. Full pytest passed 41 and skipped 48 because PostgreSQL was unavailable. Liveness returned 200 and readiness 503. Docker and applied migrations remain unverified locally.
 - Frontend ESLint and TypeScript: passed.
-- Frontend tests: seven passed across three files, including normalization/metrics, consent/configuration UI, handoff generation, and foundation behavior.
+- All 22 frontend tests passed on Node 24.24.0, including microphone cleanup on failed setup and late permission. Physical playback remains unverified in this audit.
 - Frontend production build: passed. The Azure SDK is dynamically loaded only for its provider run.
-- Real microphone/provider behavior: pending human trial; automated checks are not represented as hosted-provider evidence.
+- Real trials covered all seven prompts once per provider. No failed calls. Browser cancellation and handoff verified in simulation.
 
 ## Checkpoint 4, part A1 (data layer) - done on `checkpoint/4-data-layer`
 
@@ -189,10 +275,10 @@ These host observations describe this machine on the date above. The verified co
 
 - University submission date is not confirmed; the target currently ends 22 December 2026.
 - Draft policy windows, monetary limits, return rules, and evidence requirements need team approval.
-- Speech-to-text performance for Egyptian Arabic, code-switching, numbers, interruption, and latency is unmeasured.
-- LiveKit, LangGraph, ElevenLabs, Azure speech, and LLM provider integrations are unverified in this repository; current APIs, quotas, prices, and compatibility must be checked before implementation.
+- One recording per prompt limits generalization. Confirm numbers and clarify ambiguous intent.
+- Azure and ElevenLabs token issuance passed. Streaming recognition passed on the sample. LiveKit, LangGraph and LLM integrations remain unverified; current APIs, quotas, prices, and compatibility must be checked before implementation.
 - Authentication, customer identity verification, audio/transcript retention, and staff approval roles need decisions.
-- Remote CI has not run yet because the workflow is new on an unmerged stacked branch; do not report remote CI as passed until GitHub produces a successful run after review/merge.
+- Remote CI for this local follow-up has not run.
 - Four weeks is aggressive for full voice, takeover, reliability, and a 40-case evaluation; internal feature gates and scope protection are essential.
 
 ## Checkpoint history
@@ -201,18 +287,9 @@ These host observations describe this machine on the date above. The verified co
 |---|---|---|
 | 1. Documentation/contracts | Complete | Six documentation files committed and pushed on the setup branch; link/whitespace/topic checks passed; pull request #1 opened and left unmerged |
 | 2. Development environment | Complete locally / PR open | Three healthy containers; migration at head; six automated tests plus lint/type/build and HTTP checks passed; pull request #2 opened and left unmerged; first remote CI run pending |
-| 3. Voice feasibility | In progress | Lab and automated checks complete locally; real same-clip trials and provider decision pending |
-| 4–10 | Not started | See `docs/PROJECT_PLAN.md` |
+| 3. Voice feasibility | PASS pending approval | 14 live attempts, comparison and decision in the validation report |
+| 4–10 | See individual workstreams | A1–A3 progress above and [team split](TEAM_SPLIT.md) |
 
 ## Next voice checkpoint
 
-Finish only **Checkpoint 3: early voice feasibility experiment**; do not start complaint logic yet.
-
-The next human actions are intentionally small:
-
-1. Create free/test Azure Speech and ElevenLabs resources if the team approves their terms; do not purchase a tier yet.
-2. Put the three values named in `.env.example` into the ignored local `.env` file yourself; never paste them into chat or commit them.
-3. Restart the API, open <http://localhost:5173/voice-lab>, allow microphone access, and run the seven synthetic prompts against both providers using the protocol in `docs/VOICE_FEASIBILITY.md`.
-4. Share only the exported measurement JSON files, not raw audio or credentials, so results and the provider decision can be documented.
-
-Checkpoint 3 remains deliberately unfinished until those measurements exist. Do not couple this lab to complaint logic, start Checkpoint 4, or report a provider winner before the data is collected.
+Checkpoint 3 owner review of the paired evidence and provisional decision is the remaining Track C gate. Work is limited to CP3 by owner instruction.

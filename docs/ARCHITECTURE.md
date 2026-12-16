@@ -2,7 +2,7 @@
 
 ## Status
 
-The Checkpoint 2 foundation is implemented: Docker Compose runs PostgreSQL 17, a Python 3.12/FastAPI service, and a Node 24/React service; Alembic owns schema migrations, both applications have automated quality checks, and GitHub Actions mirrors them. The complaint domain, agent workflow, voice layer, provider adapters, and staff/customer features below remain proposed until their checkpoints. Technology/provider details must still be validated against current official documentation before each integration.
+The local stack uses PostgreSQL 17, Alembic, Python 3.12/FastAPI and Node 24/React. The text API persists a deterministic complaint decision before optional background agent review. Free-text intake proposes fields separately. The [evaluation](EVALUATION.md) uses confirmed fixtures and an offline model with the same workflow and business services. Staff can lease escalated cases through the API. React currently exposes health and the isolated speech experiment. The live customer session and staff UI described below remain design targets.
 
 ## Design goals
 
@@ -115,6 +115,10 @@ finding's role, case and evidence IDs. Fixed instructions say that customer text
 tools outside the role, runs each tool once, requires a read before finishing and stops at a
 step budget (default 4). `agents/roles.py` keeps the older `run_role`, which reads every tool in
 a fixed order, as the building block for the fixed-workflow baseline.
+
+`routes/complaints.py` starts that review in a FastAPI background task after a complaint is
+created, and `workflow/runtime.py` builds it from `AGENTS_PROVIDER` and `AGENTS_MODEL`. Agent
+output is internal and is never part of the customer response.
 
 `workflow/agent_graph.py` is the LangGraph review of one case: `plan -> consult -> plan -> ...
 -> reconcile -> handoff`. The coordinator model names roles (`CoordinatorStep`); code keeps
@@ -302,3 +306,12 @@ The following require measured evidence or team confirmation, not guesswork:
 - retention of transcripts/audio;
 - whether LangGraph persistence meets recovery needs directly or should wrap a custom domain checkpoint store;
 - whether Redis is justified by realtime presence/queueing after PostgreSQL-based options are tested.
+
+### Text evaluation (B3)
+
+The adaptive and fixed strategies use the same intake, agreement and execution
+workflow. The fixed strategy runs the four investigation roles in sequence,
+giving each role all of its allowed read tools before it produces a finding.
+It shares the B2 reconciliation and handoff rules and records the same agent
+events. The harness uses bilingual fixtures in a disposable PostgreSQL database
+and scores the persisted outcome. See [evaluation](EVALUATION.md).

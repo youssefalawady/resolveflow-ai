@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from resolveflow_api.agents.case_reads import bind_case_tools, case_brief
 from resolveflow_api.agents.contracts import AgentRole, Finding, FindingDraft
 from resolveflow_api.agents.llm import StructuredLLM
-from resolveflow_api.agents.roles import RoleSpec, collect_evidence_ids
+from resolveflow_api.agents.roles import RoleSpec, collect_evidence_ids, run_role_with_reads
 from resolveflow_api.agents.tools import ReadTool, ToolDeniedError
 
 DEFAULT_MAX_STEPS = 4
@@ -153,3 +153,20 @@ async def run_agent(
         observations.append({"tool": name, "result": data[name]})
 
     raise AgentStepLimit(f"{spec.role.value} did not finish in {max_steps} steps.")
+
+
+async def run_fixed_agent(
+    session: AsyncSession, case_id: UUID, spec: RoleSpec, llm: StructuredLLM
+) -> AgentRun:
+    """Read the same case-bound tools in their declared order before one model call."""
+    started = time.perf_counter()
+    finding, reads = await run_role_with_reads(session, case_id, spec, llm)
+    return AgentRun(
+        finding,
+        AgentTrace(
+            role=spec.role,
+            steps=1,
+            latency_ms=round((time.perf_counter() - started) * 1000),
+            tool_calls=tuple(ToolCallRecord(tool=name, outcome="ok") for name in reads),
+        ),
+    )

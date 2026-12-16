@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass
 from typing import cast
 from urllib.error import HTTPError, URLError
@@ -25,11 +26,13 @@ def _post(url: str, headers: dict[str, str]) -> bytes:
             return cast(bytes, response.read())
     except HTTPError as error:
         raise ProviderTokenError(f"Provider rejected the token request ({error.code})") from error
-    except URLError as error:
+    except (URLError, TimeoutError) as error:
         raise ProviderTokenError("Provider token service is unreachable") from error
 
 
 async def issue_azure_speech_token(*, key: str, region: str) -> str:
+    if not re.fullmatch(r"[a-z0-9-]+", region):
+        raise ProviderTokenError("Invalid Azure Speech region")
     url = f"https://{region}.api.cognitive.microsoft.com/sts/v1.0/issueToken"
     payload = await asyncio.to_thread(
         _post,
@@ -51,7 +54,9 @@ async def issue_elevenlabs_scribe_token(*, key: str) -> ElevenLabsToken:
     )
     try:
         data = json.loads(payload)
-        token = str(data["token"]).strip()
+        if not isinstance(data["token"], str):
+            raise TypeError
+        token = data["token"].strip()
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         raise ProviderTokenError("ElevenLabs returned an invalid token response") from error
     if not token:
