@@ -108,6 +108,14 @@ export default function CallPage() {
             {call.view.state} · {call.view.case_id}
           </p>
         )}
+        {call?.localIntake && (
+          <p>
+            {tr(
+              'Hosted intake is unavailable. Continuing with local intake.',
+              'وكيل الاستقبال السحابي غير متاح. سنكمل فهم الطلب محليًا.',
+            )}
+          </p>
+        )}
         {call?.error && <p role="alert">{call.error}</p>}
       </section>
       <div className="actions">

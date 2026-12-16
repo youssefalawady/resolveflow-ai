@@ -3,6 +3,23 @@ import { Call } from './session'
 import { apiEngine, numbers, readDigits, yes, type Engine, type View } from './engine'
 import { Detector, type Events, type Input, type Output } from './media'
 
+it('keeps Arabic confirmation local after disabled hosted intake and never retries submission', async () => {
+  const network = vi.fn().mockResolvedValue({ ok: false, status: 503 })
+  vi.stubGlobal('fetch', network)
+  const call = new Call('ar', '4217', apiEngine('4217', true), null, null, vi.fn())
+  await call.start(true)
+  await call.receive('الأوردر أربعة اتنين واحد سبعة اتأخر')
+  expect(call.state).toBe('AWAITING_CONFIRMATION')
+  expect(call.localIntake).toBe(true)
+  expect(call.candidate).toBe('4217')
+  expect(network).toHaveBeenCalledOnce()
+  expect(network.mock.calls[0][0]).toBe('/api/complaints/intake')
+  await call.receive('أيوه')
+  expect(network.mock.calls[1][0]).toBe('/api/complaints')
+  expect(network).toHaveBeenCalledTimes(2)
+  expect(call.state).toBe('ERROR')
+})
+
 const offer = {
   proposal_id: 'p',
   remedy: 'delivery_fee_refund',

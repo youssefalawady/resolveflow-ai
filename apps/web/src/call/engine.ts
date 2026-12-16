@@ -40,6 +40,8 @@ export interface Engine {
   ownership(t: Turn): Promise<Ownership>
 }
 
+export class IntakeUnavailable extends Error {}
+
 export function apiEngine(alias: string, agents: boolean): Engine {
   const suffix = demos[alias]
   if (!suffix) throw Error('Unknown demo')
@@ -55,6 +57,7 @@ export function apiEngine(alias: string, agents: boolean): Engine {
       },
       body: JSON.stringify(body),
     })
+    if (path === 'complaints/intake' && response.status === 503) throw new IntakeUnavailable()
     if (!response.ok) throw Error('API ' + response.status)
     return response.json()
   }

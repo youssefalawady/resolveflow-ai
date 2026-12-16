@@ -1,4 +1,4 @@
-import { human, issueOf, labels, no, numbers, readDigits, yes } from './engine'
+import { human, IntakeUnavailable, issueOf, labels, no, numbers, readDigits, yes } from './engine'
 import type { Engine, Lang, Offer, Reason, Turn, View } from './engine'
 import type { Input, Output } from './media'
 import { semanticFieldAccuracy, wordErrorRate } from '../voice-lab/metrics'
@@ -71,6 +71,7 @@ export class Call {
   failures = 0
   view?: View
   error = ''
+  localIntake = false
   mic = false
   level = 0
   handoff = ''
@@ -477,7 +478,27 @@ export class Call {
         return await this.retry(m, this.say('Please confirm yes or no.', 'أكد بنعم أو لا.'))
       }
       if (!this.issue) {
-        const proposed = await this.timed(m, () => this.engine.propose(t, text))
+        let proposed: string | undefined
+        if (!this.localIntake) {
+          try {
+            proposed = await this.timed(m, () => this.engine.propose(t, text))
+          } catch (error) {
+            if (this.stopped) return
+            if (!(error instanceof IntakeUnavailable)) {
+              this.fail(
+                this.say(
+                  'Intake failed before submission. Turn off hosted intake and start again.',
+                  'تعذر فهم الطلب قبل إرسال الشكوى. أوقف وكيل الاستقبال السحابي وابدأ من جديد.',
+                ),
+                m,
+                'intake',
+              )
+              return
+            }
+            this.localIntake = true
+            m.error = 'intake_unavailable'
+          }
+        }
         if (this.pendingHuman || proposed === 'human') return await this.escalate(m, 'requested')
         this.issue = issueOf(text) ?? proposed ?? ''
         if (!Object.hasOwn(labels, this.issue)) {
