@@ -1,0 +1,75 @@
+.call {
+  max-width: 820px;
+  margin: auto;
+  padding: 4vh 5vw;
+  overflow-wrap: anywhere;
+}
+.call header,
+.call fieldset div,
+.call .actions,
+.call form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.call header {
+  justify-content: space-between;
+  color: #94b2c8;
+}
+.call a,
+.call strong {
+  color: #6bf1c5;
+}
+.call fieldset,
+.call section {
+  border: 1px solid #34415c;
+  border-radius: 18px;
+  background: #111c31;
+  padding: 18px;
+  margin: 16px 0;
+  min-width: 0;
+}
+.call label {
+  display: block;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.call select,
+.call form input {
+  background: #091328;
+  border: 1px solid #456184;
+  border-radius: 9px;
+  padding: 10px;
+  color: white;
+  max-width: 100%;
+}
+.call form input {
+  flex: 1;
+  min-width: 160px;
+}
+.call input {
+  accent-color: #6bf1c5;
+}
+.call button:first-child,
+.call form button {
+  background: #6bf1c5;
+  color: #091328;
+}
+.call article p {
+  background: #1c3149;
+  border-radius: 14px;
+  padding: 14px;
+  width: fit-content;
+  max-width: 90%;
+}
+.call article p[data-role='customer'] {
+  margin-inline-start: auto;
+  background: #24485b;
+}
+.call [role='alert'] {
+  color: #ffb28e;
+}
+.call button:focus-visible {
+  outline: 3px solid white;
+}
