@@ -1,10 +1,10 @@
 # B3 text workflow evaluation
 
-The harness compares B2 adaptive role and tool selection against a fixed baseline.
-The baseline visits order investigation, warehouse, finance and policy in sequence.
-Each role reads every allowed tool before producing one finding. Both arms use the
-same case-bound read permissions, model double, policy, agreement rules, departmental
-mutations, fault injection, and reconciliation.
+The harness compares the deterministic A3 text workflow with and without B2 adaptive review.
+The fixed baseline uses A3's ordered departmental investigation and has zero model calls.
+Both arms use the same confirmed intake, policy, agreement rules, departmental mutations,
+and fault injection. The adaptive arm waits for review before agreement, as the HTTP workflow
+requires when agents are enabled.
 
 From `apps/api`, install the API with its development dependencies, then run:
 
@@ -29,11 +29,12 @@ and uncertain refund reconciliation after re-opening the workflow.
 The JSON lists every trial, including mismatches and errors, with timings for intake,
 review, agreement and execution. Summaries give denominators, exact and partial
 matches, escalation correctness, duplicate case or action counts, policy findings,
-tool and model counts, and completion-time mean, median and standard deviation.
+tool calls logged in agent findings, model counts, and completion-time mean, median and
+standard deviation. The agent tool metric excludes shared A3 reads in both arms.
 Policy checks compare persisted actions and evidence against the agreed proposal and
 the A3 decision. Business checks inspect payment, refund, shipment and stock records.
 
-The offline model is a deterministic double. The benchmark measures the wired
+The adaptive arm uses a deterministic model double. The benchmark measures the wired
 workflow and database effects. It does not measure hosted model accuracy, speech
 recognition, voice latency, or free-text extraction. Those voice and speech fields
 are null in the output.

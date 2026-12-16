@@ -1,7 +1,9 @@
 """The agent review wired into the HTTP complaint routes (scripted model, test database)."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
+from uuid import UUID
 
 import httpx2 as httpx
 import pytest
@@ -11,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from resolveflow_api.agents.llm import StructuredLLM, TransientModelError
 from resolveflow_api.agents.llm.scripted import ScriptedModel
 from resolveflow_api.main import app
+from resolveflow_api.routes import complaints
 from resolveflow_api.routes.complaints import agent_workflow, complaint_session
 from resolveflow_api.seed import SCENARIO_NOW, ScenarioIds
 from resolveflow_api.workflow.agent_graph import AgentWorkflow
@@ -115,6 +118,46 @@ async def test_submitting_a_complaint_starts_the_review_and_the_result_can_be_re
     }
     assert review["failures"] == {} and review["escalation_reason"] is None
     assert all(trace["latency_ms"] >= 0 for trace in review["traces"])
+
+
+async def test_pending_review_blocks_remedy_until_reconciliation(
+    harness: Harness,
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    damaged = scenarios["damaged_item"]
+    headers = {"X-Demo-Customer-Ref": await customer_ref(db_engine, damaged)}
+    harness.agents_on(happy_scripts())
+    paused: asyncio.Future[UUID] = asyncio.get_running_loop().create_future()
+    resume = asyncio.Event()
+
+    async def pause_review(workflow: AgentWorkflow, case_id: UUID) -> None:
+        paused.set_result(case_id)
+        await resume.wait()
+        await workflow.review(case_id)
+
+    monkeypatch.setattr(complaints, "review_in_background", pause_review)
+    async with client() as http:
+        submission = asyncio.create_task(submit(http, headers["X-Demo-Customer-Ref"], damaged))
+        try:
+            case_id = await asyncio.wait_for(paused, timeout=5)
+            url = f"/complaints/{case_id}"
+            case = (await http.get(url, headers=headers)).json()
+            agree = {
+                "kind": "agree",
+                "proposal_id": case["proposals"][0]["proposal_id"],
+                "expected_version": case["state_version"],
+            }
+            early = await http.post(f"{url}/continue", json=agree, headers=headers)
+            assert early.status_code == 409
+            assert "review is pending" in early.json()["detail"]
+        finally:
+            resume.set()
+            await submission
+        agreed = await http.post(f"{url}/continue", json=agree, headers=headers)
+        assert agreed.status_code == 200
+        assert agreed.json()["state"] == "EXECUTE"
 
 
 async def test_a_duplicate_submission_costs_no_extra_model_calls(

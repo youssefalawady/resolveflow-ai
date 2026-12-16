@@ -30,8 +30,7 @@ async def test_evaluation_pairs_languages_and_verifies_durable_effects(
             == totals["duplicate_actions_or_cases"]
             == 0
         )
-    assert (
-        report["summary"]["fixed"]["tool_calls_in_findings"]
-        > (report["summary"]["adaptive"]["tool_calls_in_findings"])
-    )
+    assert report["summary"]["fixed"]["model_calls"] == 0
+    assert report["summary"]["fixed"]["tool_calls_in_findings"] == 0
+    assert report["summary"]["adaptive"]["model_calls"] > 0
     assert report["voice_metrics"] is None and report["speech_accuracy"] is None

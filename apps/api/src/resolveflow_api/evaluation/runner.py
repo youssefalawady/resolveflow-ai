@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from random import Random
 from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -27,10 +27,11 @@ from resolveflow_api.failures import FailureInjector
 from resolveflow_api.models import Customer
 from resolveflow_api.policies.evaluator import load_policy
 from resolveflow_api.seed import SCENARIO_NOW, load_scenarios
-from resolveflow_api.workflow.agent_graph import AgentWorkflow, ReviewStrategy
+from resolveflow_api.workflow.agent_graph import AgentWorkflow
 
 LANGUAGES: tuple[Language, ...] = ("ar", "en")
-MODES: tuple[ReviewStrategy, ...] = ("fixed", "adaptive")
+EvaluationMode = Literal["fixed", "adaptive"]
+MODES: tuple[EvaluationMode, ...] = ("fixed", "adaptive")
 ADVANCE_LIMIT = 8
 
 
@@ -39,7 +40,7 @@ def milliseconds(start: float) -> float:
 
 
 async def run_trial(
-    engine: AsyncEngine, scenario: Scenario, language: Language, mode: ReviewStrategy
+    engine: AsyncEngine, scenario: Scenario, language: Language, mode: EvaluationMode
 ) -> Trial:
     """Reset the caller's dedicated evaluation database before running one arm."""
     database = engine.url.database or ""
@@ -68,13 +69,7 @@ async def run_trial(
     )
     plan = {scenario.failure[0]: [scenario.failure[1]]} if scenario.failure else None
     failures = FailureInjector("test", plan)
-    provider = OfflineModel()
-    reviewer = AgentWorkflow(
-        sessions,
-        StructuredLLM(provider, retry_delay_seconds=0),
-        clock=lambda: SCENARIO_NOW,
-        strategy=mode,
-    )
+    provider = OfflineModel() if mode == "adaptive" else None
     phases: dict[str, float] = {}
     started = perf_counter()
     duplicate_linked = not scenario.duplicate
@@ -96,8 +91,14 @@ async def run_trial(
         phases["intake"] = milliseconds(started)
 
         phase = perf_counter()
-        review = await reviewer.review(view.case_id)
-        tool_calls = sum(len(trace.tool_calls) for trace in review.traces)
+        if provider is not None:
+            reviewer = AgentWorkflow(
+                sessions,
+                StructuredLLM(provider, retry_delay_seconds=0),
+                clock=lambda: SCENARIO_NOW,
+            )
+            review = await reviewer.review(view.case_id)
+            tool_calls = sum(len(trace.tool_calls) for trace in review.traces)
         phases["review"] = milliseconds(phase)
 
         phase = perf_counter()
@@ -142,7 +143,7 @@ async def run_trial(
             mode,
             elapsed,
             phases,
-            provider.calls,
+            provider.calls if provider else 0,
             tool_calls,
             score=score,
             state=view.state,
@@ -157,7 +158,7 @@ async def run_trial(
             mode,
             milliseconds(started),
             phases,
-            provider.calls,
+            provider.calls if provider else 0,
             tool_calls,
             error=type(error).__name__,
         )
@@ -176,7 +177,7 @@ async def evaluate_suite(
         for mode in order:
             trials.append(await run_trial(engine, scenario, language, mode))
     return {
-        "report_schema_version": 1,
+        "report_schema_version": 2,
         "fixture_version": FIXTURE_VERSION,
         "clock_utc": SCENARIO_NOW.isoformat(),
         "random_seed": random_seed,

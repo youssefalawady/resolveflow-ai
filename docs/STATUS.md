@@ -13,6 +13,12 @@ This summary supersedes older branch-specific next steps and PR states below. Ch
 
 The staff tip includes intake and agent review. The evaluation merge preserved both graph strategies and API review. Resolving the CP3 status conflict kept the newer date, the agent sections and the voice findings. Compose now forwards optional agent and staff settings only to the API.
 
+PR #16 review changes require a durable reconciliation event before a customer can
+accept or execute a remedy for cases submitted with agents enabled. An interrupted
+review can be resumed through the review endpoint. Human requests remain available
+while a review is pending. The fixed evaluation arm now runs A3 with zero model
+calls. The earlier fixed-role tool-count figures describe the old benchmark.
+
 Local verification on Python 3.12, disposable PostgreSQL 17.12 and Node 24 passed 205 backend tests and 22 frontend tests, lint, format, type checks, web build and offline CP3 verification. Alembic upgraded from zero to 20261215_0002 with no drift. API docs, liveness, readiness, web, lab and proxied readiness/provider status returned HTTP 200. Compose was checked statically because Docker was unavailable. No new hosted speech, microphone or LLM experiments were run.
 
 Next integration gate is another team member's review under [team rules](TEAM_SPLIT.md).

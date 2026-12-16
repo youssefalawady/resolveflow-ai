@@ -11,14 +11,20 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPExcep
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from resolveflow_api.agents import events
 from resolveflow_api.agents.contracts import AgentRole, Finding
 from resolveflow_api.agents.intake import IntakeProposal, propose_intake
 from resolveflow_api.agents.llm import ModelError
 from resolveflow_api.agents.loop import AgentTrace
 from resolveflow_api.config import get_settings
 from resolveflow_api.db import engine
-from resolveflow_api.domain.case_state import CaseConflict
-from resolveflow_api.domain.complaint_contracts import ComplaintView, ContinueComplaint, Intake
+from resolveflow_api.domain.case_state import TERMINAL_STATES, CaseConflict, CaseState
+from resolveflow_api.domain.complaint_contracts import (
+    ComplaintView,
+    ContinueComplaint,
+    Intake,
+    RequestHuman,
+)
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
 from resolveflow_api.workflow.agent_graph import AgentOutcome, AgentWorkflow
@@ -27,6 +33,7 @@ from resolveflow_api.workflow.runtime import build_agent_workflow
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/complaints", tags=["complaints"])
 sessions = async_sessionmaker(engine, expire_on_commit=False)
+REVIEW_REQUIRED = "case.agent_review_required"
 
 
 @lru_cache
@@ -120,7 +127,11 @@ async def submit_complaint(
 ) -> ComplaintView:
     try:
         async with session.begin():
-            result = await ComplaintWorkflow(session, now).submit(customer_ref, intake)
+            workflow = ComplaintWorkflow(session, now)
+            result = await workflow.submit(customer_ref, intake)
+            if agents is not None and not result.duplicate and result.state not in TERMINAL_STATES:
+                case = await workflow.store.get_case(result.case_id, customer_ref, lock=True)
+                await workflow.store.append(case, REVIEW_REQUIRED, {})
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
         raise complaint_error(error) from error
     if result.duplicate:
@@ -155,6 +166,15 @@ async def continue_complaint(
     try:
         async with session.begin():
             workflow = ComplaintWorkflow(session, now)
+            if not isinstance(command, RequestHuman):
+                # Serialize this check with the review's reconciliation and the remedy.
+                case = await workflow.store.get_case(case_id, customer_ref, lock=True)
+                if (
+                    CaseState(case.state) not in TERMINAL_STATES
+                    and await workflow.store.latest(case, REVIEW_REQUIRED) is not None
+                    and await workflow.store.latest(case, events.RECONCILED) is None
+                ):
+                    raise CaseConflict("Agent review is pending. Retry after review completes.")
             return await workflow.continue_case(case_id, customer_ref, command)
     except (ComplaintNotFound, CaseConflict) as error:
         raise complaint_error(error) from error
