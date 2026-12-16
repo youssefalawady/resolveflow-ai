@@ -2,7 +2,7 @@
 
 ResolveFlow AI is a university project for a bilingual (Arabic/English) voice customer-service system. Departmental agents cooperate to investigate an order complaint, reconcile evidence, propose an eligible remedy, execute authorized actions against simulated business systems, and escalate when automation is unsafe or insufficient.
 
-> **Integration snapshot** — The text engine, agent review, staff API and offline evaluation share one backend. The [voice lab](docs/CHECKPOINT_3_VALIDATION_REPORT.md) remains separate. See [project status](docs/STATUS.md).
+> **CP8 candidate** — The [bilingual call test](docs/CHECKPOINT_8_VALIDATION_REPORT.md) connects to the real demo complaint engine. The [voice lab](docs/CHECKPOINT_3_VALIDATION_REPORT.md) remains separate. See [project status](docs/STATUS.md).
 
 ## Intended experience
 
@@ -22,7 +22,7 @@ The workflow is adaptive rather than strictly linear: missing evidence can trigg
 
 FastAPI handles confirmed submissions at `POST /complaints`, lookup at `GET /complaints/{case_id}` and agreement at `POST /complaints/{case_id}/continue`. Python policy and departmental services control PostgreSQL mutations. Optional LangGraph review runs after submission. Free-text intake at `POST /complaints/intake` proposes fields for confirmation separately. Staff can inspect `GET /staff/queue` and `GET /staff/cases/{case_id}` and post claim, release or close under the case URL. Use a synthetic X-Staff-Id and, when configured, bearer authentication.
 
-React serves status and the lab. There is no customer call or staff dashboard URL yet. Live voice sessions, automatic interruption and voice-to-staff takeover are pending. Staff leases cover escalated cases only. This is a local demo with shared staff credentials.
+React serves status, the lab and a minimal call test interface. The final customer page and staff dashboard remain pending. Staff leases cover escalated cases. Pre-case handoffs use a temporary single-process queue. This is a local demo with shared staff credentials.
 
 The seven logical roles are Intake, Case Coordinator, Order Investigator, Warehouse, Finance, Policy Checker, and Escalation. Roles may share an underlying language model, but each receives only its own tools and data access.
 
@@ -66,6 +66,7 @@ The command starts PostgreSQL, applies Alembic migrations, starts FastAPI, and s
 
 - Web status page: <http://localhost:5173>
 - Checkpoint 3 voice lab: <http://localhost:5173/voice-lab>
+- Checkpoint 8 call test: <http://localhost:5173/call> (start with typed turns, customer 4217 and a fresh seeded demo database)
 - API documentation: <http://localhost:8000/docs>
 - API base: <http://localhost:8000> (Vite forwards /api to this service)
 - Liveness: <http://localhost:8000/health/live>
@@ -74,6 +75,10 @@ The command starts PostgreSQL, applies Alembic migrations, starts FastAPI, and s
 The checked-in local defaults work without a `.env` file. For optional credentials create a local ignored `.env` with only the settings you need. If using an existing database volume, keep its original connection settings. The sample database password in `.env.example` differs from the Compose default. Never commit real credentials.
 
 The API container applies migrations on startup. To apply them manually run `docker compose exec api alembic upgrade head`. Keep AGENTS_PROVIDER=off for offline use. Optional hosted intake and review require AGENTS_PROVIDER=anthropic and ANTHROPIC_API_KEY, with AGENTS_MODEL selecting the model. STAFF_TOKEN gates staff access and is required outside development/test. Recreate the API with `docker compose up -d --force-recreate api` after configuration changes.
+
+### Test bilingual calls
+
+Follow the [CP8 setup and test guide](docs/CHECKPOINT_8_VALIDATION_REPORT.md). Use only synthetic complaints. Typed input uses the same real complaint API as microphone mode. Keep agents off unless hosted usage is approved. Live microphone mode sends speech to ElevenLabs and replies to Azure using the speech settings below. Rotate previously exposed credentials before use. An order confirmation and a remedy agreement are separate turns.
 
 ### Run the Checkpoint 3 voice lab
 
