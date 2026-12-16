@@ -62,7 +62,9 @@ async def _run(args: argparse.Namespace) -> int:
         scenario for scenario in SCENARIOS if not args.scenario or scenario.name in args.scenario
     ]
     async with evaluation_database(settings.database_url) as engine:
-        report = await evaluate_suite(engine, scenarios, random_seed=args.random_seed)
+        report = await evaluate_suite(
+            engine, scenarios, random_seed=args.random_seed, live_model=args.live_model
+        )
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         with args.output.open("x", encoding="utf-8") as output:
@@ -83,6 +85,10 @@ def main() -> int:
     parser.add_argument("--scenario", action="append", choices=[s.name for s in SCENARIOS])
     parser.add_argument("--random-seed", type=int, default=20261216)
     parser.add_argument("--output", type=Path, help="Write JSON to a new file.")
+    parser.add_argument(
+        "--live-model",
+        help="Run both arms against this hosted Claude model id (costs money; default: offline).",
+    )
     args = parser.parse_args()
     os.environ["LANGSMITH_TRACING"] = "false"
     os.environ["LANGCHAIN_TRACING_V2"] = "false"

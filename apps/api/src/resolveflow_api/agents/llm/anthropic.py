@@ -1,6 +1,6 @@
 """Opt-in Anthropic Messages transport with schema-constrained JSON output."""
 
-from typing import Any, Protocol
+from typing import Any
 
 import anthropic
 
@@ -16,15 +16,6 @@ DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_MAX_TOKENS = 16_000
 
 
-class _Messages(Protocol):
-    async def create(self, **kwargs: Any) -> Any: ...
-
-
-class _Client(Protocol):
-    @property
-    def messages(self) -> _Messages: ...
-
-
 def make_client(*, timeout_seconds: float = 30.0) -> anthropic.AsyncAnthropic:
     """Build a client that reads its credentials from the environment or `ant auth login`.
 
@@ -36,7 +27,7 @@ def make_client(*, timeout_seconds: float = 30.0) -> anthropic.AsyncAnthropic:
 class AnthropicModel:
     def __init__(
         self,
-        client: _Client,
+        client: Any,  # an AsyncAnthropic, or a test double with `messages.create`
         *,
         model: str = DEFAULT_MODEL,
         effort: str = "medium",

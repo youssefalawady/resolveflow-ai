@@ -14,6 +14,7 @@ from resolveflow_api.agents.llm import StructuredLLM
 from resolveflow_api.domain.case_state import CaseState
 from resolveflow_api.domain.complaint_contracts import Advance, Agree, ComplaintView, Intake
 from resolveflow_api.domain.complaints import ComplaintWorkflow
+from resolveflow_api.evaluation.live import CountingProvider, live_llm, live_provider
 from resolveflow_api.evaluation.metrics import Trial, business_state, score_trial, summarize
 from resolveflow_api.evaluation.offline import MODEL_ID, OfflineModel
 from resolveflow_api.evaluation.scenarios import (
@@ -39,7 +40,11 @@ def milliseconds(start: float) -> float:
 
 
 async def run_trial(
-    engine: AsyncEngine, scenario: Scenario, language: Language, mode: ReviewStrategy
+    engine: AsyncEngine,
+    scenario: Scenario,
+    language: Language,
+    mode: ReviewStrategy,
+    live_model: str | None = None,
 ) -> Trial:
     """Reset the caller's dedicated evaluation database before running one arm."""
     database = engine.url.database or ""
@@ -68,10 +73,15 @@ async def run_trial(
     )
     plan = {scenario.failure[0]: [scenario.failure[1]]} if scenario.failure else None
     failures = FailureInjector("test", plan)
-    provider = OfflineModel()
+    provider: OfflineModel | CountingProvider = (
+        OfflineModel() if live_model is None else live_provider(live_model)
+    )
+    llm = (
+        StructuredLLM(provider, retry_delay_seconds=0) if live_model is None else live_llm(provider)  # type: ignore[arg-type]
+    )
     reviewer = AgentWorkflow(
         sessions,
-        StructuredLLM(provider, retry_delay_seconds=0),
+        llm,
         clock=lambda: SCENARIO_NOW,
         strategy=mode,
     )
@@ -164,7 +174,11 @@ async def run_trial(
 
 
 async def evaluate_suite(
-    engine: AsyncEngine, scenarios: Sequence[Scenario] = SCENARIOS, *, random_seed: int = 20261216
+    engine: AsyncEngine,
+    scenarios: Sequence[Scenario] = SCENARIOS,
+    *,
+    random_seed: int = 20261216,
+    live_model: str | None = None,
 ) -> dict[str, Any]:
     """Run the two arms once per scenario/language, with seeded randomized ordering."""
     random = Random(random_seed)
@@ -174,14 +188,14 @@ async def evaluate_suite(
     for scenario, language in pairs:
         order = random.sample(MODES, len(MODES))
         for mode in order:
-            trials.append(await run_trial(engine, scenario, language, mode))
+            trials.append(await run_trial(engine, scenario, language, mode, live_model))
     return {
         "report_schema_version": 1,
         "fixture_version": FIXTURE_VERSION,
         "clock_utc": SCENARIO_NOW.isoformat(),
         "random_seed": random_seed,
-        "model": MODEL_ID,
-        "model_kind": "offline_test_double",
+        "model": live_model or MODEL_ID,
+        "model_kind": "offline_test_double" if live_model is None else "hosted_model",
         "policy_version": load_policy().version,
         "voice_metrics": None,
         "speech_accuracy": None,
