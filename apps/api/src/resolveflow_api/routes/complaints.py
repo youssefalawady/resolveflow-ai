@@ -8,10 +8,12 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from resolveflow_api.agents.contracts import AgentRole, Finding
+from resolveflow_api.agents.intake import IntakeProposal, propose_intake
+from resolveflow_api.agents.llm import ModelError
 from resolveflow_api.agents.loop import AgentTrace
 from resolveflow_api.config import get_settings
 from resolveflow_api.db import engine
@@ -38,6 +40,12 @@ def agent_workflow() -> AgentWorkflow | None:
 
 
 Agents = Annotated[AgentWorkflow | None, Depends(agent_workflow)]
+
+
+class IntakeText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
 class AgentReview(BaseModel):
@@ -188,3 +196,22 @@ async def run_agent_review(
     except ComplaintNotFound as error:
         raise complaint_error(error) from error
     return AgentReview.of(await agents.review(case_id))
+
+
+@router.post("/intake")
+async def propose_complaint(
+    body: IntakeText,
+    customer_ref: CustomerRef,
+    session: Session,
+    agents: Agents,
+) -> IntakeProposal:
+    """Turn the customer's own words into proposed fields. It opens no case and changes nothing.
+
+    The customer confirms the read-back, then the client submits the fields to POST /complaints.
+    """
+    if agents is None:
+        raise HTTPException(status_code=503, detail="Agents are switched off.")
+    try:
+        return await propose_intake(session, customer_ref, body.text, agents.llm)
+    except ModelError as error:
+        raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
