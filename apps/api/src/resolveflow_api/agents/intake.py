@@ -7,6 +7,7 @@ customer still has to confirm the read-back before a complaint is opened.
 """
 
 import json
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +20,7 @@ from resolveflow_api.models import Customer, Order, OrderLine
 from resolveflow_api.policies.evaluator import IssueType
 
 MAX_ORDERS = 10
+ORDER_LIKE = re.compile(r"\b[A-Za-z]{2,}-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\b")
 LINE_ISSUES = frozenset({"damaged", "missing_item", "wrong_item", "refund_request", "undelivered"})
 MissingField = Literal["order", "issue_type", "line", "quantity"]
 Language = Literal["ar", "en"]
@@ -120,10 +122,13 @@ def check_draft(draft: IntakeDraft, orders: list[OrderContext], text: str) -> In
     language = detect_language(text)
     by_number = {normalize_reference(item.order_number): item for item in orders}
     order = by_number.get(normalize_reference(draft.order_number)) if draft.order_number else None
-    if order is None and len(orders) == 1 and not draft.order_number:
+    named_elsewhere = any(
+        normalize_reference(token) not in by_number for token in ORDER_LIKE.findall(text)
+    )
+    if order is None and len(orders) == 1 and not draft.order_number and not named_elsewhere:
         order = orders[0]  # one order only: propose it; the customer still confirms the read-back
 
-    issue = draft.issue_type
+    issue = draft.issue_type or ("other" if draft.human_requested else None)
     line_number = quantity = None
     description = None
     if order is not None and issue != "late":

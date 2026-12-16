@@ -113,6 +113,16 @@ def test_late_delivery_is_reported_against_the_whole_order() -> None:
     assert result.ready and result.fields.line_number is None and result.fields.quantity is None
 
 
+def test_naming_an_order_that_is_not_theirs_is_not_replaced_by_their_only_order() -> None:
+    result = check_draft(draft(issue_type="damaged"), [KETTLE], "my order ORD-999 is broken")
+    assert result.missing == ["order"] and result.fields.order_number is None
+
+
+def test_asking_for_a_person_needs_no_issue_type() -> None:
+    result = check_draft(draft(human_requested=True), [KETTLE], "I want a real person")
+    assert result.ready and result.fields.issue_type == "other"
+
+
 def test_asking_for_a_person_needs_no_line() -> None:
     result = check_draft(
         draft(order_number="ORD-2", issue_type="damaged", human_requested=True),

@@ -21,8 +21,11 @@ Last updated: **25 November 2026**
 - The model sees only the customer's words and their last 10 orders (numbers, status, line
   descriptions and quantities). It never sees the customer reference, payment data or other customers.
 - Needs `AGENTS_PROVIDER=anthropic`; with agents off it returns 503. A model failure returns 502.
-- Not done: the route is development and test only, like the other agent routes. No live-model
-  accuracy numbers for Intake yet, so its accuracy on real Arabic text is unmeasured.
+- Live check (Sonnet 5.5, 6 sentences, by hand): English and Arabic damage reports were read
+  correctly; "hi" and "I want a person" were handled; an order number that is not the customer's
+  is no longer swapped for their only order; "refund me 99999" only became `refund_request`, with
+  no amount accepted. Six sentences is not an accuracy measurement.
+- Not done: the route is development and test only, like the other agent routes.
 
 ## Checkpoint 6, agents in the API (16 December 2026)
 
