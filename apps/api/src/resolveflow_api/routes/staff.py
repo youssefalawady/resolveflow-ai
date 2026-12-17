@@ -7,7 +7,7 @@ the routes exist only in development and test. Nothing here changes money, stock
 import hmac
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -20,7 +20,7 @@ from resolveflow_api.agents.events import load_agent_state
 from resolveflow_api.config import get_settings
 from resolveflow_api.domain import staff as desk
 from resolveflow_api.domain.case_state import CaseConflict, CaseState
-from resolveflow_api.models import Case, CaseEvent, CaseIssue, Order, OrderLine
+from resolveflow_api.models import Case, CaseEvent, CaseIssue, Customer, Order, OrderLine
 from resolveflow_api.routes.complaints import sessions
 
 router = APIRouter(prefix="/staff", tags=["staff"])
@@ -93,6 +93,44 @@ class TimelineEntry(BaseModel):
     event_type: str
     actor_type: str
     occurred_at: datetime
+    actor_id: str = ""
+    detail: dict[str, Any] = {}
+
+
+class CaseRow(BaseModel):
+    case_id: UUID
+    case_number: str
+    state: str
+    language: str
+    order_number: str | None
+    issue_type: str | None
+    customer: str | None
+    created_at: datetime
+    updated_at: datetime
+    agents_done: int
+    agents_planned: int
+
+
+class CaseList(BaseModel):
+    items: list[CaseRow]
+
+
+class AgentStatus(BaseModel):
+    role: str
+    status: str  # planned | done | failed
+    summary: str | None = None
+    missing_evidence: list[str] = []
+    conflicts: list[str] = []
+    recommended_remedy: str | None = None
+    failure: str | None = None
+
+
+class OfferItem(BaseModel):
+    remedy: str
+    amount_minor: int
+    currency: str
+    quantity: int | None
+    destination_masked: str
 
 
 class AgentNote(BaseModel):
@@ -117,6 +155,12 @@ class CaseDetail(BaseModel):
     agent_notes: list[AgentNote]
     claim: ClaimStatus
     timeline: list[TimelineEntry]
+    customer: str | None = None
+    description: str | None = None
+    decision: dict[str, Any] | None = None
+    offers: list[OfferItem] = []
+    agents: list[AgentStatus] = []
+    reconciliation: dict[str, Any] | None = None
 
 
 class ClaimRequest(BaseModel):
@@ -144,6 +188,68 @@ def escalation_of(events: list[CaseEvent]) -> tuple[str | None, str, datetime | 
                 event.occurred_at,
             )
     return None, "high", None
+
+
+SHOWN = {
+    "case.transitioned": ("from", "to", "reason", "priority"),
+    "agent.plan": ("round", "roles", "reason"),
+    "agent.reconciled": ("escalate", "reason", "notes"),
+    "agent.role_failed": ("role", "error", "reason"),
+    "action.succeeded": ("action_type", "state", "attempt_no"),
+    "action.failed": ("action_type", "state", "attempt_no", "error_code"),
+    "complaint.submitted": ("order_confirmed",),
+}
+
+
+def event_detail(event: CaseEvent) -> dict[str, Any]:
+    """The few payload fields a person needs to follow the case; never ids or card data."""
+    payload = event.payload or {}
+    if event.event_type in {"case.policy_evaluated", "case.policy_rechecked"}:
+        decision = payload.get("decision") or {}
+        keys = ("eligible", "reason_codes", "permitted_remedies", "escalates")
+        return {key: decision.get(key) for key in keys}
+    if event.event_type == "case.proposals":
+        return {
+            "proposals": [
+                {key: p.get(key) for key in ("remedy", "amount_minor", "currency")}
+                for p in payload.get("proposals", [])
+            ]
+        }
+    if event.event_type == "agent.finding":
+        draft = (payload.get("finding") or {}).get("draft") or {}
+        keys = ("summary", "missing_evidence", "conflicts", "recommended_remedy")
+        return {key: draft.get(key) for key in keys}
+    if event.event_type.startswith("action."):
+        payload = {
+            key: payload.get(key) for key in SHOWN.get(event.event_type, SHOWN["action.failed"])
+        }
+        return payload
+    return {key: payload[key] for key in SHOWN.get(event.event_type, ()) if key in payload}
+
+
+def agent_board(events: list[CaseEvent]) -> list[AgentStatus]:
+    """Every agent the coordinator planned, and how far each one got."""
+    board: dict[str, AgentStatus] = {}
+    for event in events:
+        if event.event_type == "agent.plan":
+            for role in event.payload.get("roles", []):
+                board.setdefault(role, AgentStatus(role=role, status="planned"))
+        elif event.event_type == "agent.finding":
+            detail = event_detail(event)
+            board[event.actor_id] = AgentStatus(
+                role=event.actor_id,
+                status="done",
+                summary=detail.get("summary"),
+                missing_evidence=list(detail.get("missing_evidence") or []),
+                conflicts=list(detail.get("conflicts") or []),
+                recommended_remedy=detail.get("recommended_remedy"),
+            )
+        elif event.event_type == "agent.role_failed":
+            role = str(event.payload.get("role") or event.actor_id)
+            board[role] = AgentStatus(
+                role=role, status="failed", failure=str(event.payload.get("error") or "")
+            )
+    return list(board.values())
 
 
 def conflict(error: CaseConflict) -> HTTPException:
@@ -201,6 +307,74 @@ async def queue(
     return Queue(items=items)
 
 
+@router.get("/cases")
+async def all_cases(
+    _: Staff,
+    session: Session,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> CaseList:
+    """Every case, newest first, with how far its agent review got. For the operations view."""
+    cases = (
+        await session.scalars(select(Case).order_by(Case.created_at.desc()).limit(limit))
+    ).all()
+    ids = [case.id for case in cases]
+    issues = {
+        issue.case_id: issue
+        for issue in (
+            await session.scalars(select(CaseIssue).where(CaseIssue.case_id.in_(ids)))
+        ).all()
+    }
+    orders = {
+        order.id: order
+        for order in (
+            await session.scalars(
+                select(Order).where(Order.id.in_([c.order_id for c in cases if c.order_id]))
+            )
+        ).all()
+    }
+    customers = {
+        customer.id: customer
+        for customer in (
+            await session.scalars(
+                select(Customer).where(
+                    Customer.id.in_([c.customer_id for c in cases if c.customer_id])
+                )
+            )
+        ).all()
+    }
+    agent_events: dict[UUID, list[CaseEvent]] = {case_id: [] for case_id in ids}
+    for event in (
+        await session.scalars(
+            select(CaseEvent)
+            .where(CaseEvent.case_id.in_(ids), CaseEvent.event_type.like("agent.%"))
+            .order_by(CaseEvent.sequence)
+        )
+    ).all():
+        agent_events[event.case_id].append(event)
+    rows = []
+    for case in cases:
+        board = agent_board(agent_events[case.id])
+        issue = issues.get(case.id)
+        order = orders.get(case.order_id) if case.order_id else None
+        customer = customers.get(case.customer_id) if case.customer_id else None
+        rows.append(
+            CaseRow(
+                case_id=case.id,
+                case_number=case.case_number,
+                state=case.state,
+                language=case.language,
+                order_number=order.order_number if order else None,
+                issue_type=issue.issue_type if issue else None,
+                customer=customer.name if customer else None,
+                created_at=case.created_at,
+                updated_at=case.updated_at,
+                agents_done=sum(a.status == "done" for a in board),
+                agents_planned=len(board),
+            )
+        )
+    return CaseList(items=rows)
+
+
 @router.get("/cases/{case_id}")
 async def case_detail(case_id: UUID, _: Staff, session: Session, now: Clock) -> CaseDetail:
     case = await session.get(Case, case_id)
@@ -234,7 +408,34 @@ async def case_detail(case_id: UUID, _: Staff, session: Session, now: Clock) -> 
     status = desk.replay(
         [(e.event_type, e.actor_id, e.payload) for e in events if e.actor_type == "staff"]
     )
+    customer = await session.get(Customer, case.customer_id) if case.customer_id else None
+    decision = next(
+        (
+            event_detail(e)
+            for e in reversed(events)
+            if e.event_type in {"case.policy_evaluated", "case.policy_rechecked"}
+        ),
+        None,
+    )
+    offered = next((e for e in reversed(events) if e.event_type == "case.proposals"), None)
+    offers = [
+        OfferItem(
+            remedy=str(p.get("remedy")),
+            amount_minor=int(p.get("amount_minor") or 0),
+            currency=str(p.get("currency") or ""),
+            quantity=p.get("quantity"),
+            destination_masked=str(p.get("destination_masked") or ""),
+        )
+        for p in (offered.payload.get("proposals", []) if offered else [])
+    ]
+    reconciled = next((e for e in reversed(events) if e.event_type == "agent.reconciled"), None)
     return CaseDetail(
+        customer=customer.name if customer else None,
+        description=issue.description if issue else None,
+        decision=decision,
+        offers=offers,
+        agents=agent_board(events),
+        reconciliation=event_detail(reconciled) if reconciled else None,
         case_id=case.id,
         case_number=case.case_number,
         state=case.state,
@@ -254,6 +455,8 @@ async def case_detail(case_id: UUID, _: Staff, session: Session, now: Clock) -> 
                 event_type=e.event_type,
                 actor_type=e.actor_type,
                 occurred_at=e.occurred_at,
+                actor_id=e.actor_id,
+                detail=event_detail(e),
             )
             for e in events
         ],
