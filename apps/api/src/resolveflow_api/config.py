@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # Spoken replies from ElevenLabs with this voice (for example a cloned voice), using
     # ELEVENLABS_API_KEY. When it fails, the local TTS_URL service answers instead, if set.
     elevenlabs_voice_id: str | None = None
-    elevenlabs_tts_model: str = "eleven_multilingual_v2"
+    elevenlabs_tts_model: str = "eleven_v4"
 
     model_config = SettingsConfigDict(
         env_file=".env",
