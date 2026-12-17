@@ -4,15 +4,25 @@ import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from resolveflow_api.agents import events
 from resolveflow_api.agents.contracts import AgentRole, Finding
+from resolveflow_api.agents.dialog import Dialog, DialogReply, DialogState
 from resolveflow_api.agents.intake import IntakeProposal, propose_intake
 from resolveflow_api.agents.llm import ModelError
 from resolveflow_api.agents.loop import AgentTrace
@@ -27,6 +37,14 @@ from resolveflow_api.domain.complaint_contracts import (
 )
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
+from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
+from resolveflow_api.voice.tts import (
+    ElevenLabsTts,
+    FallbackTts,
+    Speaker,
+    TtsClient,
+    TtsUnavailable,
+)
 from resolveflow_api.workflow.agent_graph import AgentOutcome, AgentWorkflow
 from resolveflow_api.workflow.runtime import build_agent_workflow
 
@@ -47,6 +65,43 @@ def agent_workflow() -> AgentWorkflow | None:
 
 
 Agents = Annotated[AgentWorkflow | None, Depends(agent_workflow)]
+
+
+MAX_AUDIO_BYTES = 12 * 1024 * 1024
+
+
+def asr_client() -> AsrClient | None:
+    """The speech recognition service when ASR_URL is set, otherwise None."""
+    url = get_settings().asr_url
+    return AsrClient(url) if url else None
+
+
+Asr = Annotated[AsrClient | None, Depends(asr_client)]
+
+
+class HeardSpeech(BaseModel):
+    text: str
+    language: str
+    arabic: str
+    english: str
+    seconds: float
+    alternatives: list[str]
+
+    @classmethod
+    def of(cls, transcript: Transcript) -> "HeardSpeech":
+        return cls(
+            text=transcript.text,
+            language=transcript.language,
+            arabic=transcript.arabic,
+            english=transcript.english,
+            seconds=transcript.seconds,
+            alternatives=transcript.alternatives,
+        )
+
+
+class VoiceIntake(BaseModel):
+    heard: HeardSpeech
+    proposal: IntakeProposal
 
 
 class IntakeText(BaseModel):
@@ -234,4 +289,150 @@ async def propose_complaint(
     try:
         return await propose_intake(session, customer_ref, body.text, agents.llm)
     except ModelError as error:
+        # The message holds only the error kind and HTTP status, never customer text or keys.
+        logger.warning("Intake model call failed: %s: %s", type(error).__name__, error)
         raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
+
+
+@router.post("/intake/voice")
+async def propose_complaint_from_speech(
+    request: Request,
+    customer_ref: CustomerRef,
+    session: Session,
+    agents: Agents,
+    asr: Asr,
+) -> VoiceIntake:
+    """Like POST /complaints/intake, from a WAV recording. Opens no case and stores no audio.
+
+    Both readings of the audio (as Arabic and as English) go to the Intake agent, because mixed
+    Egyptian Arabic and English comes out of speech recognition in one script.
+    """
+    if agents is None or asr is None:
+        raise HTTPException(status_code=503, detail="The voice channel is switched off.")
+    wav = await request.body()
+    if not wav or len(wav) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Send a WAV recording of at most 60 seconds.")
+    try:
+        transcript = await asr.transcribe(wav)
+    except AudioRejected as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except AsrUnavailable as error:
+        raise HTTPException(status_code=502, detail="Speech recognition is unavailable.") from error
+    if not transcript.best:
+        raise HTTPException(status_code=422, detail="No speech was heard. Please try again.")
+    try:
+        proposal = await propose_intake(
+            session,
+            customer_ref,
+            transcript.text,
+            agents.llm,
+            speech_alternatives=transcript.alternatives,
+        )
+    except ModelError as error:
+        # The message holds only the error kind and HTTP status, never customer text or keys.
+        logger.warning("Intake model call failed: %s: %s", type(error).__name__, error)
+        raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
+    return VoiceIntake(heard=HeardSpeech.of(transcript), proposal=proposal)
+
+
+class DialogTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: DialogState = DialogState()
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    # Other readings of the same audio, from POST /complaints/speech. Customer data, like text.
+    alternatives: Annotated[
+        list[Annotated[str, StringConstraints(max_length=1000)]], Field(max_length=2)
+    ] = []
+
+
+@router.post("/conversation")
+async def converse(
+    body: DialogTurn,
+    background: BackgroundTasks,
+    customer_ref: CustomerRef,
+    session: Session,
+    now: Clock,
+    agents: Agents,
+) -> DialogReply:
+    """One customer turn of a complaint conversation: describe, confirm, choose, confirm, done.
+
+    The reply says what to tell the customer and carries the state for the next turn. Opening the
+    case and every remedy go through the same checks as POST /complaints and /continue.
+    """
+    if agents is None:
+        raise HTTPException(status_code=503, detail="Agents are switched off.")
+    alternatives = body.alternatives if body.alternatives else None
+    try:
+        reply = await Dialog(session, now, agents.llm, customer_ref).turn(
+            body.state, body.text, alternatives
+        )
+    except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
+        raise complaint_error(error) from error
+    except ModelError as error:
+        logger.warning("Conversation model call failed: %s: %s", type(error).__name__, error)
+        raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
+    opened = body.state.case_id is None and reply.case is not None and not reply.case.duplicate
+    if opened and reply.case is not None:
+        background.add_task(review_in_background, agents, reply.case.case_id)
+    return reply
+
+
+@router.post("/speech")
+async def hear_speech(request: Request, customer_ref: CustomerRef, asr: Asr) -> HeardSpeech:
+    """What was said in a WAV recording, as text for POST /complaints/conversation. Not stored."""
+    del customer_ref  # only callers with a customer session may use speech recognition
+    if asr is None:
+        raise HTTPException(status_code=503, detail="The voice channel is switched off.")
+    wav = await request.body()
+    if not wav or len(wav) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Send a WAV recording of at most 60 seconds.")
+    try:
+        transcript = await asr.transcribe(wav)
+    except AudioRejected as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except AsrUnavailable as error:
+        raise HTTPException(status_code=502, detail="Speech recognition is unavailable.") from error
+    if not transcript.best:
+        raise HTTPException(status_code=422, detail="No speech was heard. Please try again.")
+    return HeardSpeech.of(transcript)
+
+
+def tts_client() -> Speaker | None:
+    """ElevenLabs when its key and voice are set, then the local TTS_URL service; else None."""
+    settings = get_settings()
+    speakers: list[Speaker] = []
+    key = settings.elevenlabs_api_key.get_secret_value() if settings.elevenlabs_api_key else ""
+    if key and settings.elevenlabs_voice_id:
+        speakers.append(
+            ElevenLabsTts(key, settings.elevenlabs_voice_id, model_id=settings.elevenlabs_tts_model)
+        )
+    if settings.tts_url:
+        speakers.append(TtsClient(settings.tts_url))
+    return FallbackTts(*speakers) if speakers else None
+
+
+Tts = Annotated[Speaker | None, Depends(tts_client)]
+
+
+class SpeakText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    language: Literal["ar", "en"]
+
+
+@router.post("/speak", response_class=Response)
+async def speak_reply(body: SpeakText, customer_ref: CustomerRef, tts: Tts) -> Response:
+    """A conversation reply as audio (MP3 or WAV), for the customer to hear. Not stored."""
+    del customer_ref  # only callers with a customer session may use speech synthesis
+    if tts is None:
+        raise HTTPException(status_code=503, detail="Spoken replies are switched off.")
+    try:
+        spoken = await tts.speak(body.text, body.language)
+    except TtsUnavailable as error:
+        logger.warning("Speech synthesis failed: %s", error)
+        raise HTTPException(status_code=502, detail="Speech synthesis is unavailable.") from error
+    return Response(
+        spoken.audio, media_type=spoken.media_type, headers={"X-Tts-Provider": spoken.provider}
+    )

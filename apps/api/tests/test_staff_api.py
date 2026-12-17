@@ -283,3 +283,40 @@ async def test_staff_routes_do_not_exist_in_production_without_a_token(
     monkeypatch.setattr(staff_routes, "get_settings", lambda: configured)
     async with client() as http:
         assert (await http.get("/staff/queue", headers=ANA)).status_code == 404
+
+
+async def test_operations_view_lists_every_case_with_its_agents_and_a_readable_timeline(
+    desk: Desk, db_engine: AsyncEngine, scenarios: dict[str, ScenarioIds]
+) -> None:
+    desk.workflow = AgentWorkflow(
+        sessions(db_engine),
+        StructuredLLM(ScriptedModel(happy_scripts()), retry_delay_seconds=0),
+        clock=lambda: SCENARIO_NOW,
+    )
+    damaged = scenarios["damaged_item"]
+    async with client() as http:
+        escalated = await escalated_case(http, db_engine, scenarios["out_of_window_refund"])
+        ref = await customer_ref(db_engine, damaged)
+        offered = await http.post(
+            "/complaints",
+            json=intake(damaged).model_dump(mode="json"),
+            headers={"X-Demo-Customer-Ref": ref},
+        )
+        listing = (await http.get("/staff/cases", headers=ANA)).json()["items"]
+        detail = (await http.get(f"/staff/cases/{escalated}", headers=ANA)).json()
+        open_case = (
+            await http.get(f"/staff/cases/{offered.json()['case_id']}", headers=ANA)
+        ).json()
+    states = {row["case_id"]: row["state"] for row in listing}
+    assert states[escalated] == "ESCALATED"
+    assert states[offered.json()["case_id"]] == "AWAITING_AGREEMENT"
+    row = next(r for r in listing if r["case_id"] == escalated)
+    assert row["agents_planned"] >= 1 and row["agents_done"] == row["agents_planned"]
+    assert {a["role"] for a in detail["agents"]} >= {"order_investigator"}
+    assert all(a["status"] == "done" and a["summary"] for a in detail["agents"])
+    plan = next(e for e in detail["timeline"] if e["event_type"] == "agent.plan")
+    assert plan["actor_id"] == "coordinator" and plan["detail"]["roles"]
+    assert detail["decision"]["eligible"] is False
+    assert open_case["offers"] and open_case["offers"][0]["amount_minor"] > 0
+    text = str(listing) + str(detail) + str(open_case)
+    assert ref not in text and "payment_id" not in text and "evidence_id" not in text

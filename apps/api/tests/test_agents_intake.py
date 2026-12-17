@@ -144,7 +144,7 @@ def test_the_arabic_read_back_is_built_from_checked_values() -> None:
         [KETTLE],
         "الغلاية وصلت مكسورة",
     )
-    assert result.read_back == "فهمت أن الطلب رقم ORD-1: Kettle (العدد 1) وصل تالفاً. هل هذا صحيح؟"
+    assert result.read_back == "فهمت إن الأوردر رقم ORD-1: Kettle (العدد 1) وصل بايظ. صح كده؟"
 
 
 @pytest.mark.parametrize(
@@ -256,3 +256,9 @@ async def test_intake_reports_an_unavailable_model_and_when_agents_are_off(
         harness.agents_on({INTAKE: [TransientModelError("down")] * 3})
         assert (await post_text(http, ref, "hello")).status_code == 502
         assert (await post_text(http, ref, "   ")).status_code == 422
+
+
+def test_an_unclear_order_question_lists_the_customers_orders() -> None:
+    result = check_draft(draft(issue_type="late"), [KETTLE, TWO_LINES], "اللمبة لسه ما وصلتش")
+    assert result.missing == ["order"]
+    assert result.questions == ["رقم الأوردر كام؟ ORD-1 (Kettle) أو ORD-2 (Speaker, Cable)"]

@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     # Staff routes need this bearer token outside development and test; unset means they are
     # closed there. A shared token only proves "staff"; the staff id is self-declared.
     staff_token: SecretStr | None = None
+    # Local speech recognition service (apps/asr), e.g. http://127.0.0.1:8766. Unset: no voice.
+    asr_url: str | None = None
+    # Local text-to-speech service (apps/asr, resolveflow_asr.tts), e.g. http://127.0.0.1:8767.
+    tts_url: str | None = None
+    # Spoken replies from ElevenLabs with this voice (for example a cloned voice), using
+    # ELEVENLABS_API_KEY. When it fails, the local TTS_URL service answers instead, if set.
+    elevenlabs_voice_id: str | None = None
+    elevenlabs_tts_model: str = "eleven_v4"
 
     model_config = SettingsConfigDict(
         env_file=".env",
