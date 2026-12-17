@@ -259,6 +259,8 @@ async def propose_complaint(
     try:
         return await propose_intake(session, customer_ref, body.text, agents.llm)
     except ModelError as error:
+        # The message holds only the error kind and HTTP status, never customer text or keys.
+        logger.warning("Intake model call failed: %s: %s", type(error).__name__, error)
         raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
 
 
@@ -297,5 +299,7 @@ async def propose_complaint_from_speech(
             speech_alternatives=transcript.alternatives,
         )
     except ModelError as error:
+        # The message holds only the error kind and HTTP status, never customer text or keys.
+        logger.warning("Intake model call failed: %s: %s", type(error).__name__, error)
         raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
     return VoiceIntake(heard=HeardSpeech.of(transcript), proposal=proposal)
