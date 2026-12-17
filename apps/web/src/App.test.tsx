@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -39,6 +39,13 @@ function route(url: string, init?: RequestInit): Response {
     return json({ items: [{ ...CASE, created_at: '2026-12-17T10:00:00Z', updated_at: '2026-12-17T10:00:00Z', agents_done: 1, agents_planned: 2 }] })
   }
   if (url.startsWith('/api/staff/cases/')) return json(CASE)
+  if (url === '/api/demo/catalog') return json([{ sku: 'SKU-LAMP', description: 'Desk lamp', unit_price_minor: 60000, available: 4 }])
+  if (url === '/api/demo/scenarios') return json({ damaged: 'Delivered damaged', late: 'Late' })
+  if (url === '/api/demo/customers') return json({ customer_ref: 'WEB-ABC', name: 'Mona' }, 201)
+  if (url === '/api/demo/orders' && init?.method === 'POST') {
+    return json({ order_number: 'ORD-55555', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [{ description: 'Desk lamp', quantity: 1, delivered_quantity: 1, unit_price_minor: 60000 }] }, 201)
+  }
+  if (url === '/api/demo/orders') return json([])
   if (url === '/api/complaints/conversation') {
     const body = JSON.parse(String(init?.body)) as { text: string }
     return json({
@@ -51,7 +58,9 @@ function route(url: string, init?: RequestInit): Response {
 }
 
 afterEach(() => {
+  cleanup()
   vi.restoreAllMocks()
+  localStorage.clear()
   window.history.pushState(null, '', '/')
 })
 
@@ -81,5 +90,36 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'All cases' })).toBeVisible()
     await waitFor(() => expect(screen.getAllByText('ORD-4572').length).toBeGreaterThan(0))
     expect(screen.getByText('agents 1/2')).toBeVisible()
+  })
+
+  it('makes a tester and an order, shows agents in the chat, and keeps it across pages', async () => {
+    const withFinding = {
+      ...CASE,
+      timeline: [
+        ...CASE.timeline,
+        { sequence: 2, event_type: 'agent.finding', actor_type: 'agent', actor_id: 'warehouse', occurred_at: '2026-12-17T10:00:05Z', detail: { summary: 'No lamp in stock.' } },
+      ],
+    }
+    const calls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      calls.push(`${init?.method ?? 'GET'} ${url} ${new Headers(init?.headers).get('X-Demo-Customer-Ref') ?? ''}`)
+      return url.startsWith('/api/staff/cases/') ? json(withFinding) : route(url, init)
+    })
+    render(<App />)
+    fireEvent.click(screen.getByLabelText(/صوت/))
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Mona' } })
+    fireEvent.click(screen.getByRole('button', { name: 'ابدأ' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ أوردر جديد' }))
+    await screen.findByRole('option', { name: /Desk lamp/ })
+    fireEvent.click(screen.getByRole('button', { name: 'اطلب' }))
+    expect(await screen.findByText('ORD-55555')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'اللمبة بايظة' } })
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }))
+    expect(await screen.findByText(/🏬 Warehouse ✓ No lamp in stock./)).toBeVisible()
+    expect(calls.some((c) => c.startsWith('POST /api/complaints/conversation WEB-ABC'))).toBe(true)
+    fireEvent.click(screen.getByRole('link', { name: 'Cases & agents' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Live demo' }))
+    expect(screen.getByText('اللمبة بايظة')).toBeVisible()
   })
 })

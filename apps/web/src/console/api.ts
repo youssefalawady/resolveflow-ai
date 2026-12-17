@@ -4,7 +4,30 @@
 export const DEMO_CUSTOMER = 'CUST-DEMO-VOICE'
 export const STAFF_ID = 'demo-staff'
 
-const customerHeaders = { 'X-Demo-Customer-Ref': DEMO_CUSTOMER }
+export type Profile = { customer_ref: string; name: string }
+
+const PROFILE_KEY = 'resolveflow.profile'
+
+export function loadProfile(): Profile | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null
+    return saved?.customer_ref ? saved : null
+  } catch {
+    return null
+  }
+}
+
+export function saveProfile(profile: Profile | null): void {
+  if (profile) localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
+  else localStorage.removeItem(PROFILE_KEY)
+}
+
+// Each tester is their own demo customer; the shared one is the fallback.
+const customerHeaders = {
+  get 'X-Demo-Customer-Ref'() {
+    return loadProfile()?.customer_ref ?? DEMO_CUSTOMER
+  },
+}
 const staffHeaders = { 'X-Staff-Id': STAFF_ID }
 
 export type Stage = 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
@@ -21,7 +44,31 @@ export type DialogState = {
 
 export type CaseSummary = { case_id: string; state: string; state_version: number }
 
-export type DialogReply = { state: DialogState; say: string; case: CaseSummary | null }
+export type IntakeFields = {
+  order_number?: string | null
+  issue_type?: string | null
+  line_number?: number | null
+  quantity?: number | null
+}
+
+export type DialogReply = {
+  state: DialogState
+  say: string
+  case: CaseSummary | null
+  intake?: { ready: boolean; fields: IntakeFields | null } | null
+}
+
+export type Product = { sku: string; description: string; unit_price_minor: number; available: number }
+
+export type ShopOrder = {
+  order_number: string
+  status: string
+  placed_at: string
+  total_minor: number
+  currency: string
+  delivery: string
+  lines: { description: string; quantity: number; delivered_quantity: number; unit_price_minor: number }[]
+}
 
 export type Heard = { text: string; language: string; alternatives: string[] }
 
@@ -117,7 +164,7 @@ export async function converse(
   if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
   const response = await fetch('/api/complaints/conversation', {
     method: 'POST',
-    headers: { ...customerHeaders, 'Content-Type': 'application/json' },
+    headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   return readJson<DialogReply>(response)
@@ -126,7 +173,7 @@ export async function converse(
 export async function hear(wav: Blob): Promise<Heard> {
   const response = await fetch('/api/complaints/speech', {
     method: 'POST',
-    headers: { ...customerHeaders, 'Content-Type': 'audio/wav' },
+    headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'audio/wav' },
     body: wav,
   })
   return readJson<Heard>(response)
@@ -138,7 +185,7 @@ export async function speak(
 ): Promise<{ audio: Blob; provider: string } | null> {
   const response = await fetch('/api/complaints/speak', {
     method: 'POST',
-    headers: { ...customerHeaders, 'Content-Type': 'application/json' },
+    headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: text.slice(0, 600), language }),
   })
   if (!response.ok) return null
@@ -171,4 +218,40 @@ export async function staffAction(
 export function money(minor: number, currency: string): string {
   const amount = (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })
   return currency === 'EGP' ? `${amount} EGP` : `${amount} ${currency}`
+}
+
+export async function newCustomer(name: string): Promise<Profile> {
+  const response = await fetch('/api/demo/customers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  return readJson<Profile>(response)
+}
+
+export async function catalog(): Promise<Product[]> {
+  return readJson<Product[]>(await fetch('/api/demo/catalog'))
+}
+
+export async function scenarios(): Promise<Record<string, string>> {
+  return readJson<Record<string, string>>(await fetch('/api/demo/scenarios'))
+}
+
+export async function myOrders(): Promise<ShopOrder[]> {
+  const response = await fetch('/api/demo/orders', {
+    headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'] },
+  })
+  return readJson<ShopOrder[]>(response)
+}
+
+export async function placeOrder(sku: string, quantity: number, scenario: string): Promise<ShopOrder> {
+  const response = await fetch('/api/demo/orders', {
+    method: 'POST',
+    headers: {
+      'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'],
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ sku, quantity, scenario }),
+  })
+  return readJson<ShopOrder>(response)
 }

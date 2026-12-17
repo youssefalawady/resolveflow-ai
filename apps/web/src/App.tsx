@@ -75,7 +75,11 @@ export default function App() {
         ))}
         <span className={`health health--${health}`}>API {health}</span>
       </nav>
-      {path === '/cases' ? <Operations /> : <LiveDemo />}
+      {/* The live demo stays mounted, so switching pages keeps the conversation. */}
+      <div className={path === '/cases' ? 'hidden' : undefined}>
+        <LiveDemo />
+      </div>
+      {path === '/cases' && <Operations />}
     </div>
   )
 }

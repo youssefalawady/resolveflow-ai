@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { converse, hear, speak, type DialogState } from './api'
+import { caseDetail, converse, hear, money, speak, type DialogState, type TimelineEntry } from './api'
+import { Shop } from './Shop'
 import { record, type Recording } from './recorder'
 
-type Line = { who: 'customer' | 'agent' | 'error'; text: string; meta?: string }
+type Line = { who: 'customer' | 'agent' | 'error' | 'activity'; text: string; meta?: string }
 
 const GREETING = 'أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.\nHi! Tell me what went wrong with your order.'
 
@@ -15,11 +16,47 @@ const STAGES: Record<string, string> = {
   done: 'خلصت',
 }
 
-const ORDERS = [
-  ['ORD-4572', 'Electric kettle ×1', 'delivered 3 days ago, carrier reported damage'],
-  ['ORD-1188', 'Bluetooth speaker ×1, Desk lamp ×2', 'delivered 2 days ago, 1 lamp short'],
-  ['ORD-3310', 'Desk lamp ×1', 'shipped, 4 days late, arriving tomorrow'],
-]
+const WHO: Record<string, string> = {
+  coordinator: '🧭 Coordinator',
+  order_investigator: '📦 Order investigator',
+  warehouse: '🏬 Warehouse',
+  finance: '💳 Finance',
+  policy_checker: '📜 Policy checker',
+  escalation: '🙋 Escalation',
+  reconciler: '⚖️ Reconciler',
+}
+
+/** One chat line for a case event worth showing the audience; null for the rest. */
+function activity(entry: TimelineEntry): string | null {
+  const d = entry.detail as Record<string, unknown>
+  switch (entry.event_type) {
+    case 'case.policy_evaluated':
+      return `📐 Policy (code): ${d.eligible ? 'eligible' : 'not eligible'} · ${((d.reason_codes as string[]) ?? []).join(', ')}`
+    case 'case.proposals':
+      return `🧾 Offers: ${((d.proposals as { remedy: string; amount_minor: number; currency: string }[]) ?? [])
+        .map((x) => `${x.remedy}${x.amount_minor ? ` ${money(x.amount_minor, x.currency)}` : ''}`)
+        .join(' · ')}`
+    case 'agent.plan':
+      return `${WHO.coordinator}: sends ${((d.roles as string[]) ?? []).map((r) => WHO[r] ?? r).join(', ')} to investigate`
+    case 'agent.finding':
+      return `${WHO[entry.actor_id] ?? entry.actor_id} ✓ ${String(d.summary ?? '')}`
+    case 'agent.role_failed':
+      return `${WHO[String(d.role)] ?? String(d.role)} ✕ failed`
+    case 'agent.reconciled':
+      return d.escalate
+        ? `${WHO.reconciler}: findings conflict → escalate (${d.reason})`
+        : `${WHO.reconciler}: findings agree, no escalation`
+    case 'case.transitioned':
+      return d.to === 'ESCALATED' || d.to === 'RESOLVED' || d.to === 'EXECUTE'
+        ? `🔁 Case ${d.from} → ${d.to}`
+        : null
+    default:
+      if (entry.event_type === 'action.succeeded')
+        return `🏦 Departments: ${d.action_type} done (attempt ${d.attempt_no ?? 1})`
+      if (entry.event_type === 'action.failed') return `🏦 Departments: ${d.action_type} failed`
+      return null
+  }
+}
 
 export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const [lines, setLines] = useState<Line[]>([{ who: 'agent', text: GREETING }])
@@ -31,6 +68,34 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const recording = useRef<Recording | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
   const bottom = useRef<HTMLDivElement | null>(null)
+  const shown = useRef<Set<number>>(new Set())
+  const caseId = state?.case_id ?? null
+
+  // Follow the case: every agent step and workflow step appears in the chat as it happens.
+  useEffect(() => {
+    if (!caseId) return
+    let alive = true
+    const tick = () =>
+      caseDetail(caseId)
+        .then((detail) => {
+          if (!alive) return
+          const fresh: Line[] = []
+          for (const entry of detail.timeline) {
+            if (shown.current.has(entry.sequence)) continue
+            shown.current.add(entry.sequence)
+            const text = activity(entry)
+            if (text) fresh.push({ who: 'activity', text })
+          }
+          if (fresh.length) setLines((all) => [...all, ...fresh])
+        })
+        .catch(() => undefined)
+    void tick()
+    const timer = setInterval(tick, 1500)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [caseId])
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ behavior: 'smooth' })
@@ -57,6 +122,19 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       const reply = await converse(text, state, alternatives)
       setState(reply.state)
       if (reply.case) onCase(reply.case.case_id)
+      const fields = reply.intake?.fields
+      if (fields && reply.state.stage !== 'done' && !reply.case) {
+        const known = [fields.order_number, fields.issue_type, fields.quantity ? `qty ${fields.quantity}` : null]
+          .filter(Boolean)
+          .join(' · ')
+        setLines((all) => [
+          ...all,
+          {
+            who: 'activity',
+            text: `🧠 Intake agent: ${known || 'still missing details'}${reply.intake?.ready ? ' → ready to confirm' : ''}`,
+          },
+        ])
+      }
       const seconds = ((performance.now() - started) / 1000).toFixed(1)
       const stage = STAGES[reply.state.stage] ?? reply.state.stage
       const caseState = reply.case ? ` · ${reply.case.state}` : ''
@@ -98,6 +176,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
 
   function restart() {
     player.current?.pause()
+    shown.current = new Set()
     setState(null)
     setLines([{ who: 'agent', text: GREETING }])
     void say('أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.')
@@ -116,19 +195,9 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
           صوت {voice && <span className="chip">{voice}</span>}
         </label>
       </header>
-      <details className="orders">
-        <summary>أوردرات العميل التجريبي</summary>
-        <table>
-          <tbody>
-            {ORDERS.map(([order, items, status]) => (
-              <tr key={order}>
-                <td>{order}</td>
-                <td>{items}</td>
-                <td>{status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <details className="orders" open>
+        <summary>أوردراتي</summary>
+        <Shop onProfile={() => restart()} />
       </details>
       <div className="chat" dir="auto">
         {lines.map((line, index) => (
