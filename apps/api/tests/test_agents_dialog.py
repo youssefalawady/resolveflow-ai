@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from resolveflow_api.agents.dialog import (
     disputes_amount,
     money,
+    numbers_in,
     pick_proposal,
     wants_human,
     yes_or_no,
@@ -183,8 +184,8 @@ async def test_an_unclear_choice_asks_the_model_and_checks_its_answer(
     damaged = scenarios["damaged_item"]
     ref = await customer_ref(db_engine, damaged)
     picks = [
-        json.dumps({"option": 9, "human_requested": False}),  # not offered
-        json.dumps({"option": 1, "human_requested": False}),
+        json.dumps({"intent": "choose", "option": 9}),  # not offered
+        json.dumps({"intent": "choose", "option": 1}),
     ]
     model = harness.agents_on({INTAKE: [draft(damaged.order_number, "damaged")], CHOICE: picks})
     async with client() as http:
@@ -309,3 +310,42 @@ async def test_speech_is_transcribed_with_its_other_reading(
     assert off.status_code == 503
     assert on.json()["text"] == "الأوردر وصل مكسور"
     assert on.json()["alternatives"] == ["Order was broken"]
+
+
+WRITER = "You write the next spoken reply"
+
+
+async def test_the_model_words_the_reply_but_cannot_change_an_amount(
+    harness: Harness,  # noqa: F811
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    damaged = scenarios["damaged_item"]
+    ref = await customer_ref(db_engine, damaged)
+    harness.agents_on({INTAKE: [draft(damaged.order_number, "damaged")]})
+    async with client() as http:
+        opened = await opened_case(http, ref, damaged)
+    amount = opened["case"]["proposals"][0]["amount_minor"] // 100
+    words = [
+        json.dumps({"say": f"Sorry about that! Option 1 refunds EGP {amount:,}. Which one?"}),
+        json.dumps({"say": "Sure, we can refund EGP 5,000 right away."}),  # an amount not offered
+    ]
+    model = harness.agents_on(
+        {CHOICE: [json.dumps({"intent": "question", "option": None})] * 2, WRITER: words}
+    )
+    async with client() as http:
+        worded = await turn(http, ref, opened["state"], "why do I have to choose anything?")
+        held = await turn(http, ref, worded["state"], "can you just give me five thousand?")
+    assert worded["say"].startswith("Sorry about that!")
+    assert "5,000" not in held["say"] and held["say"].startswith("Sorry, I did not catch")
+    assert held["case"]["state_version"] == opened["case"]["state_version"]
+    sent = json.loads(model.requests_for(WRITER)[0].input_text)
+    assert sent["customer_said"] == "why do I have to choose anything?"
+    assert worded["state"]["history"][-2:] == [
+        "customer: why do I have to choose anything?",
+        f"agent: {worded['say']}",
+    ]
+
+
+def test_numbers_in_reads_both_digit_sets() -> None:
+    assert numbers_in("نرجّعلك ٩٠٠ جنيه أو 1,000") == {"900", "1000"}
