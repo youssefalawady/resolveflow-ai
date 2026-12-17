@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { VoiceLab } from './voice-lab/VoiceLab'
+import CallPage from './call/CallPage'
 
 type ServiceState = 'checking' | 'online' | 'offline'
 
@@ -113,6 +114,7 @@ function Foundation() {
         <p className="checkpoint-note">
           Checkpoint 2 · Foundation only · No customer data or hosted AI services
         </p>
+        <a className="primary-link" href="/call">Open Checkpoint 8 call</a>
         <a className="primary-link" href="/voice-lab">
           Open Checkpoint 3 voice lab
         </a>
@@ -122,5 +124,6 @@ function Foundation() {
 }
 
 export default function App() {
+  if (window.location.pathname === '/call') return <CallPage />
   return window.location.pathname === '/voice-lab' ? <VoiceLab /> : <Foundation />
 }

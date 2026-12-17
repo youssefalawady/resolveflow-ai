@@ -2,7 +2,7 @@
 
 ## Status
 
-The local stack uses PostgreSQL 17, Alembic, Python 3.12/FastAPI and Node 24/React. The text API persists a deterministic complaint decision before optional background agent review. Free-text intake proposes fields separately. The [evaluation](EVALUATION.md) uses confirmed fixtures and an offline model with the same workflow and business services. Staff can lease escalated cases through the API. React currently exposes health and the isolated speech experiment. The live customer session and staff UI described below remain design targets.
+The local stack uses PostgreSQL 17, Alembic, Python 3.12/FastAPI and Node 24/React. The text API persists a deterministic complaint decision before optional background agent review. Free-text intake proposes fields separately. The [evaluation](EVALUATION.md) uses confirmed fixtures and an offline model with the same workflow and business services. Staff can lease escalated cases through the API. React exposes health, the isolated speech experiment and the [CP8 call test](CHECKPOINT_8_VALIDATION_REPORT.md). Live staff audio and final customer and staff interfaces remain design targets.
 
 ## Design goals
 
