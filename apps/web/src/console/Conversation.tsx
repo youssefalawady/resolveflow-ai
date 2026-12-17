@@ -145,7 +145,14 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       setBusy(null)
       void say(reply.say)
     } catch (error) {
-      setLines((all) => [...all, { who: 'error', text: String((error as Error).message) }])
+      setLines((all) => [
+        ...all,
+        {
+          who: 'error',
+          text: 'معلش، حصلت مشكلة وإحنا بنكمّل. جرّب تاني، أو قول «موظف».',
+          meta: String((error as Error).message),
+        },
+      ])
       setBusy(null)
     }
   }

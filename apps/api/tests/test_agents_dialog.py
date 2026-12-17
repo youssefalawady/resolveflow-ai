@@ -34,6 +34,9 @@ CHOICE = "The customer was offered numbered options"
     [
         ("أيوه صح، هو ده الطلب", "yes"),
         ("ايوه", "yes"),
+        ("Iwan.", "yes"),  # speech recognition writing أيوه in Latin letters
+        ("aywa", "yes"),
+        ("ايوة", "yes"),
         ("تمام", "yes"),
         ("وصح", "yes"),  # speech often joins "and" to the word
         ("ولا", "no"),

@@ -127,3 +127,39 @@ async def test_the_demo_shop_does_not_exist_in_production(shop: None, monkeypatc
 
 def test_scenario_now_is_a_datetime() -> None:
     assert isinstance(SCENARIO_NOW, datetime)
+
+
+async def test_agreeing_to_track_a_late_parcel_resolves_the_case(shop: None) -> None:
+    async with client() as http:
+        mona = await make_customer(http, "Mona")
+        order = await http.post(
+            "/demo/orders",
+            json={"sku": "SKU-SPEAKER", "quantity": 2, "scenario": "late"},
+            headers=mona,
+        )
+        opened = await http.post(
+            "/complaints",
+            json={
+                "order_number": order.json()["order_number"],
+                "order_confirmed": True,
+                "issue_type": "late",
+                "text": "Where is my order?",
+                "language": "en",
+                "human_requested": False,
+            },
+            headers=mona,
+        )
+        view = opened.json()
+        assert view["state"] == "AWAITING_AGREEMENT"
+        track = next(p for p in view["proposals"] if p["remedy"] == "status_update")
+        agreed = await http.post(
+            f"/complaints/{view['case_id']}/continue",
+            json={
+                "kind": "agree",
+                "proposal_id": track["proposal_id"],
+                "expected_version": view["state_version"],
+            },
+            headers=mona,
+        )
+    assert agreed.status_code == 200, agreed.text
+    assert agreed.json()["state"] == "RESOLVED"

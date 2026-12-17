@@ -74,6 +74,7 @@ WORDS = re.compile(r"[\w']+")
 YES = {
     "ايوه", "ايوا", "ايو", "اه", "اها", "صح", "صحيح", "تمام", "مظبوط", "مضبوط", "بالظبط", "اكيد",
     "نعم", "اوك", "اوكي", "موافق", "ماشي", "yes", "yeah", "yep", "yup", "correct", "right", "sure",
+    "aywa", "aiwa", "eywa", "ewa", "iwa", "iwan", "ok", "okay",
     "ok", "okay", "exactly", "confirm", "confirmed",
 }  # fmt: skip
 NO = {"لا", "لاء", "لأ", "no", "nope", "wrong", "incorrect", "not"}

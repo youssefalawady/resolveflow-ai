@@ -225,10 +225,11 @@ class ComplaintWorkflow:
             await self.store.append(
                 case, "case.agreement", agreement.model_dump(mode="json"), customer=True
             )
-            target = (
-                CaseState.RESOLVED if proposal.remedy == Remedy.STATUS_UPDATE else CaseState.EXECUTE
-            )
-            await self.store.move(case, target)
+            await self.store.move(case, CaseState.EXECUTE)
+            if proposal.remedy == Remedy.STATUS_UPDATE:
+                # Nothing to carry out: the customer keeps tracking the parcel. Every state
+                # change goes through EXECUTE, so the history stays a valid path.
+                await self.store.move(case, CaseState.RESOLVED)
         else:
             agreement_event = await self.store.latest(case, "case.agreement")
             if case.state != CaseState.EXECUTE or agreement_event is None:
