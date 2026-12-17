@@ -33,8 +33,14 @@ class Speaker(Protocol):
     async def speak(self, text: str, language: Language) -> SpokenAudio: ...
 
 
+LONG_NUMBER = re.compile(r"(?:ORD-)?(\d{4,})")
+
+
 def spoken_text(text: str) -> str:
-    return " ".join(REFERENCE.sub("", text).replace("*", " ").split())
+    """Drop case references and masks; read order and card numbers one digit at a time."""
+    text = REFERENCE.sub("", text).replace("*", " ")
+    text = LONG_NUMBER.sub(lambda m: " ".join(m.group(1)), text)
+    return " ".join(text.split())
 
 
 class TtsClient:

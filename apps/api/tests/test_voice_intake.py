@@ -258,7 +258,7 @@ async def test_elevenlabs_gets_the_reply_without_references_and_the_key_in_a_hea
     assert request.headers["xi-api-key"] == "test-key"
     assert "test-key" not in str(request.url)
     assert json.loads(request.content) == {
-        "text": "سجّلنا شكوتك. على Visa 4417",
+        "text": "سجّلنا شكوتك. على Visa 4 4 1 7",
         "model_id": "eleven_v4_turbo",
         "language_code": "ar",
     }
@@ -296,3 +296,11 @@ def test_the_multilingual_v2_model_is_not_sent_a_language_code() -> None:
 
     asyncio.run(ElevenLabsTts("k", "v", transport=httpx.MockTransport(handle)).speak("hi", "en"))
     assert "language_code" not in seen[0]
+
+
+def test_order_numbers_are_read_digit_by_digit_and_amounts_stay_whole() -> None:
+    from resolveflow_api.voice.tts import spoken_text
+
+    assert (
+        spoken_text("الطلب رقم ORD-4572: نرجّعلك 900 جنيه") == "الطلب رقم 4 5 7 2: نرجّعلك 900 جنيه"
+    )
