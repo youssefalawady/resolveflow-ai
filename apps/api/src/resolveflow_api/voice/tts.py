@@ -92,7 +92,16 @@ class ElevenLabsTts:
         self.transport = transport
 
     async def speak(self, text: str, language: Language) -> SpokenAudio:
-        body: dict[str, object] = {"text": spoken_text(text), "model_id": self.model_id}
+        body: dict[str, object] = {
+            "text": spoken_text(text),
+            "model_id": self.model_id,
+            # A cloned voice: stay close to the speaker and steady from one reply to the next.
+            "voice_settings": {
+                "stability": 0.6,
+                "similarity_boost": 0.9,
+                "use_speaker_boost": True,
+            },
+        }
         if self.model_id != "eleven_multilingual_v2":  # that model rejects language_code
             body["language_code"] = language
         try:

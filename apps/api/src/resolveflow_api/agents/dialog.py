@@ -187,7 +187,7 @@ def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
     if view.state == CaseState.AWAITING_AGREEMENT and view.proposals:
         options = [f"{n}) {describe(p, language)}" for n, p in enumerate(view.proposals, 1)]
         if ar:
-            head = "سجّلنا شكوتك (رقم " + ref + "). تقدر تختار: "
+            head = "سجّلنا شكوتك (رقم " + ref + "). تحب نعمل إيه: "
             return head + "، ".join(options) + ". تختار أنهي واحد؟", "choose"
         head = f"Your complaint is recorded (number {ref}). You can choose: "
         return head + "; ".join(options) + ". Which one would you like?", "choose"
@@ -205,7 +205,8 @@ def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
         )
         if ar:
             return (
-                f"راجعنا طلبك ومفيش إجراء تاني مطلوب حسب السياسة ({reason}). رقم الشكوى {ref}.",
+                f"راجعنا الأوردر، وحسب السياسة مفيش حاجة تانية نقدر نعملها ({reason}). "
+                f"رقم الشكوى {ref}.",
                 "done",
             )
         return (
@@ -221,7 +222,9 @@ def say_done(view: ComplaintView, proposal: Proposal, language: Language) -> str
     ref = short_ref(view.case_id)
     if view.state == CaseState.RESOLVED:
         if language == "ar":
-            return f"تم. هنعمل الآتي: {describe(proposal, language)}. رقم الشكوى {ref}. شكراً لصبرك."
+            return (
+                f"تمام، خلصنا. {describe(proposal, language)}. رقم الشكوى {ref}. متشكرين على صبرك."
+            )
         return f"Done: we will {describe(proposal, language)}. Complaint {ref}. Thank you."
     return say_case(view, language)[0]
 
@@ -231,7 +234,7 @@ TEXT = {
         "what_wrong": "تمام، قولّي إيه اللي مش مظبوط وأنا أصلّحه.",
         "yes_no": "معلش، قول «أيوه» لو الكلام ده صح، أو قولّي إيه اللي محتاج يتغيّر.",
         "which": "معلش ما فهمتش أنهي اختيار. قول رقم الاختيار أو اسمه.",
-        "confirm_choice": "هنعمل الآتي: {what}. أأكد؟ قول «أيوه» أو «لا».",
+        "confirm_choice": "يعني هنعمل كده: {what}. أأكّد؟ قول «أيوه» أو «لا».",
         "not_done": "ماشي، ما عملناش حاجة. تختار أنهي واحد؟ ",
         "finished": "الشكوى دي خلصت. لو عندك مشكلة تانية ابدأ محادثة جديدة.",
     },

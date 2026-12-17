@@ -143,7 +143,7 @@ async def test_speech_goes_to_intake_with_both_readings(
     assert sent["customer_text"] == "الأردن رقم 45 وصل مقصورة"
     assert sent["speech_alternatives"] == ["Order number four five was broken"]
     assert ref not in model.requests[0].input_text
-    assert body["proposal"]["read_back"].startswith("فهمت أن الطلب")
+    assert body["proposal"]["read_back"].startswith("فهمت إن الأوردر")
 
 
 async def test_typed_intake_is_not_marked_as_speech(
@@ -218,7 +218,7 @@ async def test_spoken_replies_come_back_as_wav(
     def broken(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"<html>oops</html>")
 
-    body = {"text": "فهمت أن الطلب وصل تالفاً", "language": "ar"}
+    body = {"text": "فهمت إن الأوردر وصل تالفاً", "language": "ar"}
     headers = {"X-Demo-Customer-Ref": ref}
     async with client() as http:
         app.dependency_overrides[tts_client] = lambda: None
@@ -261,6 +261,7 @@ async def test_elevenlabs_gets_the_reply_without_references_and_the_key_in_a_hea
         "text": "سجّلنا شكوتك. على Visa 4 4 1 7",
         "model_id": "eleven_v4_turbo",
         "language_code": "ar",
+        "voice_settings": {"stability": 0.6, "similarity_boost": 0.9, "use_speaker_boost": True},
     }
 
 

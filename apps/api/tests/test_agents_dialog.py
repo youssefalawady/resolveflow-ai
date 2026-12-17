@@ -114,7 +114,7 @@ async def test_a_whole_conversation_ends_with_the_chosen_remedy_done(
     async with client() as http:
         first = await turn(http, ref, None, "السماعة وصلت مكسورة")
         assert first["state"]["stage"] == "confirm"
-        assert first["say"].startswith("فهمت أن الطلب")
+        assert first["say"].startswith("فهمت إن الأوردر")
 
         opened = await turn(http, ref, first["state"], "أيوه صح")
         assert opened["state"]["stage"] == "choose"
@@ -130,7 +130,7 @@ async def test_a_whole_conversation_ends_with_the_chosen_remedy_done(
         done = await turn(http, ref, chosen["state"], "أيوه")
         assert done["state"]["stage"] == "done"
         assert done["case"]["state"] == "RESOLVED"
-        assert done["say"].startswith("تم.")
+        assert done["say"].startswith("تمام، خلصنا.")
 
         after = await turn(http, ref, done["state"], "أيوه")
         assert after["say"].startswith("الشكوى دي خلصت")

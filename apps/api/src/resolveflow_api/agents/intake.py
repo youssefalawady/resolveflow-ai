@@ -192,10 +192,10 @@ QUESTIONS: dict[str, dict[str, str]] = {
         "quantity": "How many of that item are affected?",
     },
     "ar": {
-        "order": "ما هو رقم الطلب المقصود؟",
-        "issue_type": "ما المشكلة بالضبط: تالف، ناقص، منتج خطأ، تأخير، أم شيء آخر؟",
-        "line": "أي منتج في الطلب فيه المشكلة؟",
-        "quantity": "كم عدد القطع المتأثرة؟",
+        "order": "رقم الأوردر كام؟",
+        "issue_type": "إيه المشكلة بالظبط: وصل بايظ، ناقص، جالك حاجة غلط، اتأخر، ولا حاجة تانية؟",
+        "line": "أنهي منتج في الأوردر فيه المشكلة؟",
+        "quantity": "كام قطعة فيها المشكلة؟",
     },
 }
 ISSUE_LABELS: dict[str, dict[str, str]] = {
@@ -210,14 +210,14 @@ ISSUE_LABELS: dict[str, dict[str, str]] = {
         "other": "has another problem",
     },
     "ar": {
-        "damaged": "وصل تالفاً",
+        "damaged": "وصل بايظ",
         "missing_item": "ناقص",
-        "wrong_item": "ليس المنتج المطلوب",
-        "late": "تأخر وصوله",
-        "undelivered": "لم يصل",
-        "refund_request": "تريد استرداد المبلغ",
-        "duplicate_charge": "تم الخصم مرتين",
-        "other": "فيه مشكلة أخرى",
+        "wrong_item": "جالك منتج غير اللي طلبته",
+        "late": "اتأخر",
+        "undelivered": "ما وصلش",
+        "refund_request": "عايز ترجّع فلوسك",
+        "duplicate_charge": "الفلوس اتخصمت مرتين",
+        "other": "فيه مشكلة تانية",
     },
 }
 
@@ -240,7 +240,7 @@ def read_back(fields: ProposedFields, description: str | None) -> str:
     issue = ISSUE_LABELS[fields.language][str(fields.issue_type)]
     if fields.language == "ar":
         item = f"{description} (العدد {fields.quantity}) " if description else ""
-        return f"فهمت أن الطلب رقم {fields.order_number}: {item}{issue}. هل هذا صحيح؟"
+        return f"فهمت إن الأوردر رقم {fields.order_number}: {item}{issue}. صح كده؟"
     item = f"{description} (quantity {fields.quantity}) " if description else ""
     return f"I understood: order {fields.order_number}: {item}{issue}. Is that correct?"
 
