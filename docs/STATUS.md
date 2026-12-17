@@ -9,6 +9,24 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, Intake agent (16 December 2026)
+
+- `POST /complaints/intake` takes the customer's free text and returns proposed fields (order, line,
+  quantity, issue type, language), a list of what is still missing, follow-up questions and a
+  read-back sentence. It opens no case and changes nothing.
+- The model only proposes. Code keeps a value only if it matches the customer's own orders (the order
+  number must be one of theirs, the quantity cannot exceed what was ordered, a late delivery has no
+  line). Questions and the read-back come from fixed Arabic and English templates, so no model text
+  reaches the customer. The customer confirms the read-back, then the client calls `POST /complaints`.
+- The model sees only the customer's words and their last 10 orders (numbers, status, line
+  descriptions and quantities). It never sees the customer reference, payment data or other customers.
+- Needs `AGENTS_PROVIDER=anthropic`; with agents off it returns 503. A model failure returns 502.
+- Live check (Sonnet 5.5, 6 sentences, by hand): English and Arabic damage reports were read
+  correctly; "hi" and "I want a person" were handled; an order number that is not the customer's
+  is no longer swapped for their only order; "refund me 99999" only became `refund_request`, with
+  no amount accepted. Six sentences is not an accuracy measurement.
+- Not done: the route is development and test only, like the other agent routes.
+
 ## Checkpoint 6, agents in the API (16 December 2026)
 
 - `POST /complaints` now starts the agent review after the response is sent, when
