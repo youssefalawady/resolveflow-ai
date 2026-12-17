@@ -32,7 +32,13 @@ from resolveflow_api.domain.complaint_contracts import ComplaintView, ContinueCo
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
-from resolveflow_api.voice.tts import TtsClient, TtsUnavailable
+from resolveflow_api.voice.tts import (
+    ElevenLabsTts,
+    FallbackTts,
+    Speaker,
+    TtsClient,
+    TtsUnavailable,
+)
 from resolveflow_api.workflow.agent_graph import AgentOutcome, AgentWorkflow
 from resolveflow_api.workflow.runtime import build_agent_workflow
 
@@ -372,13 +378,21 @@ async def hear_speech(request: Request, customer_ref: CustomerRef, asr: Asr) -> 
     return HeardSpeech.of(transcript)
 
 
-def tts_client() -> TtsClient | None:
-    """The speech synthesis service when TTS_URL is set, otherwise None."""
-    url = get_settings().tts_url
-    return TtsClient(url) if url else None
+def tts_client() -> Speaker | None:
+    """ElevenLabs when its key and voice are set, then the local TTS_URL service; else None."""
+    settings = get_settings()
+    speakers: list[Speaker] = []
+    key = settings.elevenlabs_api_key.get_secret_value() if settings.elevenlabs_api_key else ""
+    if key and settings.elevenlabs_voice_id:
+        speakers.append(
+            ElevenLabsTts(key, settings.elevenlabs_voice_id, model_id=settings.elevenlabs_tts_model)
+        )
+    if settings.tts_url:
+        speakers.append(TtsClient(settings.tts_url))
+    return FallbackTts(*speakers) if speakers else None
 
 
-Tts = Annotated[TtsClient | None, Depends(tts_client)]
+Tts = Annotated[Speaker | None, Depends(tts_client)]
 
 
 class SpeakText(BaseModel):
@@ -390,12 +404,15 @@ class SpeakText(BaseModel):
 
 @router.post("/speak", response_class=Response)
 async def speak_reply(body: SpeakText, customer_ref: CustomerRef, tts: Tts) -> Response:
-    """A conversation reply spoken as WAV, for the customer to hear. Not stored."""
+    """A conversation reply as audio (MP3 or WAV), for the customer to hear. Not stored."""
     del customer_ref  # only callers with a customer session may use speech synthesis
     if tts is None:
         raise HTTPException(status_code=503, detail="Spoken replies are switched off.")
     try:
-        wav = await tts.speak(body.text, body.language)
+        spoken = await tts.speak(body.text, body.language)
     except TtsUnavailable as error:
+        logger.warning("Speech synthesis failed: %s", error)
         raise HTTPException(status_code=502, detail="Speech synthesis is unavailable.") from error
-    return Response(wav, media_type="audio/wav")
+    return Response(
+        spoken.audio, media_type=spoken.media_type, headers={"X-Tts-Provider": spoken.provider}
+    )

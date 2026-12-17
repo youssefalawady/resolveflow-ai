@@ -1,29 +1,57 @@
-"""Client for the local text-to-speech service (apps/asr, resolveflow_asr.tts)."""
+"""Spoken replies: ElevenLabs (hosted, the configured voice) or Magpie (local GPU), with fallback.
 
-from typing import Literal
+Only the reply text the customer is about to hear is sent. Case references are left out: they are
+shown on screen, and read aloud they are noise.
+"""
+
+import re
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
 import httpx2 as httpx
 
-MAX_WAV_BYTES = 8 * 1024 * 1024
+MAX_AUDIO_BYTES = 8 * 1024 * 1024
+ELEVENLABS = "https://api.elevenlabs.io"
+REFERENCE = re.compile(
+    r"\s*\((?:رقم|number) [0-9A-F]{8}\)|(?:رقم الشكوى|Complaint|Number|number) [0-9A-F]{8}\.?"
+)
+Language = Literal["ar", "en"]
 
 
 class TtsUnavailable(RuntimeError):
-    """The service did not answer, or answered with something that is not a WAV file."""
+    """The service did not answer, or answered with something that is not audio."""
+
+
+@dataclass(frozen=True)
+class SpokenAudio:
+    audio: bytes
+    media_type: str
+    provider: str
+
+
+class Speaker(Protocol):
+    async def speak(self, text: str, language: Language) -> SpokenAudio: ...
+
+
+def spoken_text(text: str) -> str:
+    return " ".join(REFERENCE.sub("", text).replace("*", " ").split())
 
 
 class TtsClient:
+    """The local Magpie service (apps/asr, resolveflow_asr.tts). Returns WAV."""
+
     def __init__(
         self,
         base_url: str,
         *,
-        timeout_seconds: float = 30.0,
+        timeout_seconds: float = 60.0,
         transport: httpx.AsyncBaseTransport | None = None,  # tests pass a mock transport
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout_seconds
         self.transport = transport
 
-    async def speak(self, text: str, language: Literal["ar", "en"]) -> bytes:
+    async def speak(self, text: str, language: Language) -> SpokenAudio:
         try:
             async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
                 response = await client.post(
@@ -31,7 +59,67 @@ class TtsClient:
                 )
         except httpx.HTTPError as error:
             raise TtsUnavailable("Speech synthesis did not answer.") from error
-        wav = response.content
-        if response.status_code != 200 or not wav.startswith(b"RIFF") or len(wav) > MAX_WAV_BYTES:
+        audio = response.content
+        if response.status_code != 200 or not audio.startswith(b"RIFF"):
             raise TtsUnavailable(f"Speech synthesis failed ({response.status_code}).")
-        return wav
+        if len(audio) > MAX_AUDIO_BYTES:
+            raise TtsUnavailable("Speech synthesis returned too much audio.")
+        return SpokenAudio(audio, "audio/wav", "magpie")
+
+
+class ElevenLabsTts:
+    """ElevenLabs text to speech with one voice (for example the team's own cloned voice)."""
+
+    def __init__(
+        self,
+        api_key: str,
+        voice_id: str,
+        *,
+        model_id: str = "eleven_multilingual_v2",
+        timeout_seconds: float = 30.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.api_key = api_key
+        self.voice_id = voice_id
+        self.model_id = model_id
+        self.timeout = timeout_seconds
+        self.transport = transport
+
+    async def speak(self, text: str, language: Language) -> SpokenAudio:
+        body: dict[str, object] = {"text": spoken_text(text), "model_id": self.model_id}
+        if self.model_id != "eleven_multilingual_v2":  # that model rejects language_code
+            body["language_code"] = language
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+                response = await client.post(
+                    f"{ELEVENLABS}/v1/text-to-speech/{self.voice_id}",
+                    params={"output_format": "mp3_44100_128"},
+                    headers={"xi-api-key": self.api_key},
+                    json=body,
+                )
+        except httpx.HTTPError as error:
+            raise TtsUnavailable("ElevenLabs did not answer.") from error
+        audio = response.content
+        media_type = response.headers.get("content-type", "").split(";")[0]
+        if response.status_code != 200 or not media_type.startswith("audio/") or not audio:
+            # The status only: the body can echo the request, and the key is never logged.
+            raise TtsUnavailable(f"ElevenLabs failed ({response.status_code}).")
+        if len(audio) > MAX_AUDIO_BYTES:
+            raise TtsUnavailable("ElevenLabs returned too much audio.")
+        return SpokenAudio(audio, media_type, "elevenlabs")
+
+
+class FallbackTts:
+    """Try each speaker in order; the first that answers wins."""
+
+    def __init__(self, *speakers: Speaker) -> None:
+        self.speakers = speakers
+
+    async def speak(self, text: str, language: Language) -> SpokenAudio:
+        failure: TtsUnavailable | None = None
+        for speaker in self.speakers:
+            try:
+                return await speaker.speak(text, language)
+            except TtsUnavailable as error:
+                failure = error
+        raise failure or TtsUnavailable("No speech synthesis is configured.")

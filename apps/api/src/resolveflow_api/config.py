@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     asr_url: str | None = None
     # Local text-to-speech service (apps/asr, resolveflow_asr.tts), e.g. http://127.0.0.1:8767.
     tts_url: str | None = None
+    # Spoken replies from ElevenLabs with this voice (for example a cloned voice), using
+    # ELEVENLABS_API_KEY. When it fails, the local TTS_URL service answers instead, if set.
+    elevenlabs_voice_id: str | None = None
+    elevenlabs_tts_model: str = "eleven_multilingual_v2"
 
     model_config = SettingsConfigDict(
         env_file=".env",

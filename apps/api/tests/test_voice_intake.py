@@ -12,7 +12,7 @@ from resolveflow_api.routes.complaints import asr_client, tts_client
 from resolveflow_api.seed import ScenarioIds
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
 from resolveflow_api.voice.numbers import spoken_digits_to_numbers
-from resolveflow_api.voice.tts import TtsClient
+from resolveflow_api.voice.tts import ElevenLabsTts, FallbackTts, TtsClient, TtsUnavailable
 from tests.test_agents_routes import Harness, client, harness  # noqa: F401
 from tests.test_workflow_agents import customer_ref
 
@@ -239,3 +239,60 @@ async def test_spoken_replies_come_back_as_wav(
     assert on.content.startswith(b"RIFF") and sent == [body]
     assert too_long.status_code == 422 and len(sent) == 1
     assert bad.status_code == 502  # a reply that is not a WAV file is not passed on
+
+
+async def test_elevenlabs_gets_the_reply_without_references_and_the_key_in_a_header() -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=b"ID3mp3", headers={"content-type": "audio/mpeg"})
+
+    tts = ElevenLabsTts(
+        "test-key", "voice-1", model_id="eleven_v4_turbo", transport=httpx.MockTransport(handle)
+    )
+    spoken = await tts.speak("سجّلنا شكوتك (رقم D82C7DAF). على Visa **** 4417", "ar")
+    request = seen[0]
+    assert spoken.media_type == "audio/mpeg" and spoken.provider == "elevenlabs"
+    assert request.url.path == "/v1/text-to-speech/voice-1"
+    assert request.headers["xi-api-key"] == "test-key"
+    assert "test-key" not in str(request.url)
+    assert json.loads(request.content) == {
+        "text": "سجّلنا شكوتك. على Visa 4417",
+        "model_id": "eleven_v4_turbo",
+        "language_code": "ar",
+    }
+
+
+async def test_when_elevenlabs_fails_the_local_voice_answers() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"detail": "invalid key"})
+
+    def local(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"RIFF....WAVEdata")
+
+    def not_audio(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"})
+
+    remote = ElevenLabsTts("k", "v", transport=httpx.MockTransport(refuse))
+    magpie = TtsClient("http://tts.test", transport=httpx.MockTransport(local))
+    spoken = await FallbackTts(remote, magpie).speak("hello", "en")
+    assert spoken.provider == "magpie" and spoken.media_type == "audio/wav"
+    html = ElevenLabsTts("k", "v", transport=httpx.MockTransport(not_audio))
+    with pytest.raises(TtsUnavailable):
+        await FallbackTts(remote, html).speak("hello", "en")
+    with pytest.raises(TtsUnavailable):
+        await FallbackTts().speak("hello", "en")
+
+
+def test_the_multilingual_v2_model_is_not_sent_a_language_code() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, content=b"ID3", headers={"content-type": "audio/mpeg"})
+
+    import asyncio
+
+    asyncio.run(ElevenLabsTts("k", "v", transport=httpx.MockTransport(handle)).speak("hi", "en"))
+    assert "language_code" not in seen[0]
