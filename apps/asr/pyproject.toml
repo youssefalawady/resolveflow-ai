@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "resolveflow-asr"
+version = "0.1.0"
+description = "Local speech recognition service for ResolveFlow (NVIDIA Nemotron ASR on a GPU)."
+requires-python = ">=3.12"
+# torch is installed separately from the PyTorch CUDA index; see README.md.
+dependencies = [
+  "fastapi==0.165.0",
+  "numpy>=2",
+  "soundfile>=0.13",
+  "soxr>=0.5",
+  "transformers>=5.13.0",
+  "uvicorn[standard]==0.54.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

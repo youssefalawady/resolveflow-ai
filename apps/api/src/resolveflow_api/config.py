@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Staff routes need this bearer token outside development and test; unset means they are
     # closed there. A shared token only proves "staff"; the staff id is self-declared.
     staff_token: SecretStr | None = None
+    # Local speech recognition service (apps/asr), e.g. http://127.0.0.1:8766. Unset: no voice.
+    asr_url: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

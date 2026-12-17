@@ -9,6 +9,28 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 6, voice intake with NVIDIA Nemotron ASR (17 December 2026)
+
+- New `apps/asr`: a small FastAPI service around `nvidia/nemotron-3.5-asr-streaming-0.6b`
+  (OpenMDW-1.1) on a local NVIDIA GPU (WSL2 Ubuntu, RTX 5080 Laptop, PyTorch cu128). It transcribes
+  each WAV twice, as Arabic and as English, and returns both; the fuller one is `best`. It listens
+  on 127.0.0.1 only and stores no audio. CI does not install it (it needs torch and a GPU); its
+  pure-Python language choice has 4 tests run locally.
+- `POST /complaints/intake/voice` (WAV body, at most 12 MB) sends the audio to `ASR_URL`, turns
+  runs of spoken digits into numbers ("أربعة خمسة سبعة اثنين" becomes 4572; a single digit word is
+  left alone), and gives the Intake agent the best reading plus the other reading as
+  `speech_alternatives`. It returns what was heard and the usual intake proposal. 503 when agents or
+  `ASR_URL` are off, 422 for rejected or silent audio, 502 when recognition fails. Development and
+  test only, like the other agent routes.
+- Measured locally, not a benchmark: 8 FLEURS Arabic clips (MSA read by Egyptian speakers) almost
+  exact; 8 sentences of one person's Egyptian Arabic understood in 6, with misheard key words
+  ("مكسورة" heard as "مقصورة", "الأوردر" as "الأردن"); English fine. About 1.2 GB of VRAM and 0.1 to
+  0.5 s per sentence. Mixed Egyptian Arabic and English always comes out in one script (English
+  words spelled in Arabic letters), which is why both readings go to the Intake agent.
+- Not done: no Intake accuracy measured on real speech with a hosted model; no TTS for the
+  read-back; no browser recording UI; no streaming partial results in the product (a local-only
+  live page exists for trying the model).
+
 ## Checkpoint 6, staff API (16 December 2026)
 
 - `GET /staff/queue` lists escalated cases (high priority first, oldest first; `include_closed`

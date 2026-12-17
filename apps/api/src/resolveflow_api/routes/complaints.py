@@ -7,7 +7,16 @@ from functools import lru_cache
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,6 +30,7 @@ from resolveflow_api.domain.case_state import CaseConflict
 from resolveflow_api.domain.complaint_contracts import ComplaintView, ContinueComplaint, Intake
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
+from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
 from resolveflow_api.workflow.agent_graph import AgentOutcome, AgentWorkflow
 from resolveflow_api.workflow.runtime import build_agent_workflow
 
@@ -40,6 +50,41 @@ def agent_workflow() -> AgentWorkflow | None:
 
 
 Agents = Annotated[AgentWorkflow | None, Depends(agent_workflow)]
+
+
+MAX_AUDIO_BYTES = 12 * 1024 * 1024
+
+
+def asr_client() -> AsrClient | None:
+    """The speech recognition service when ASR_URL is set, otherwise None."""
+    url = get_settings().asr_url
+    return AsrClient(url) if url else None
+
+
+Asr = Annotated[AsrClient | None, Depends(asr_client)]
+
+
+class HeardSpeech(BaseModel):
+    text: str
+    language: str
+    arabic: str
+    english: str
+    seconds: float
+
+    @classmethod
+    def of(cls, transcript: Transcript) -> "HeardSpeech":
+        return cls(
+            text=transcript.text,
+            language=transcript.language,
+            arabic=transcript.arabic,
+            english=transcript.english,
+            seconds=transcript.seconds,
+        )
+
+
+class VoiceIntake(BaseModel):
+    heard: HeardSpeech
+    proposal: IntakeProposal
 
 
 class IntakeText(BaseModel):
@@ -215,3 +260,42 @@ async def propose_complaint(
         return await propose_intake(session, customer_ref, body.text, agents.llm)
     except ModelError as error:
         raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
+
+
+@router.post("/intake/voice")
+async def propose_complaint_from_speech(
+    request: Request,
+    customer_ref: CustomerRef,
+    session: Session,
+    agents: Agents,
+    asr: Asr,
+) -> VoiceIntake:
+    """Like POST /complaints/intake, from a WAV recording. Opens no case and stores no audio.
+
+    Both readings of the audio (as Arabic and as English) go to the Intake agent, because mixed
+    Egyptian Arabic and English comes out of speech recognition in one script.
+    """
+    if agents is None or asr is None:
+        raise HTTPException(status_code=503, detail="The voice channel is switched off.")
+    wav = await request.body()
+    if not wav or len(wav) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Send a WAV recording of at most 60 seconds.")
+    try:
+        transcript = await asr.transcribe(wav)
+    except AudioRejected as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except AsrUnavailable as error:
+        raise HTTPException(status_code=502, detail="Speech recognition is unavailable.") from error
+    if not transcript.best:
+        raise HTTPException(status_code=422, detail="No speech was heard. Please try again.")
+    try:
+        proposal = await propose_intake(
+            session,
+            customer_ref,
+            transcript.text,
+            agents.llm,
+            speech_alternatives=transcript.alternatives,
+        )
+    except ModelError as error:
+        raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
+    return VoiceIntake(heard=HeardSpeech.of(transcript), proposal=proposal)

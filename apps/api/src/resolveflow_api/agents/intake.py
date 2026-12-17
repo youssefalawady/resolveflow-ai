@@ -36,6 +36,10 @@ propose the complaint fields. You cannot approve, promise or change anything.
   duplicate_charge or other. Use null if the text does not say.
 - human_requested: true only if the customer asks for a person.
 - Never guess. A null is better than a wrong value.
+- If source is "speech", customer_text came from speech recognition and may have wrong words.
+  English words are often spelled in Arabic letters (ريفند is refund, ديلفري is delivery) and
+  words can be misheard (الأردن for الأوردر, order). speech_alternatives are other readings of
+  the same audio; read them together with customer_text to work out what was said.
 """
 
 
@@ -225,15 +229,24 @@ def read_back(fields: ProposedFields, description: str | None) -> str:
 
 
 async def propose_intake(
-    session: AsyncSession, customer_ref: str, text: str, llm: StructuredLLM
+    session: AsyncSession,
+    customer_ref: str,
+    text: str,
+    llm: StructuredLLM,
+    *,
+    speech_alternatives: list[str] | None = None,
 ) -> IntakeProposal:
+    """Typed text, or speech when ``speech_alternatives`` is given (it may be empty)."""
     orders = await customer_orders(session, customer_ref)
+    payload: dict[str, object] = {
+        "customer_text": text,
+        "orders": [order.model_dump() for order in orders],
+    }
+    if speech_alternatives is not None:
+        payload |= {"source": "speech", "speech_alternatives": speech_alternatives}
     draft = await llm.generate(
         IntakeDraft,
         instructions=INTAKE_RULES,
-        input_text=json.dumps(
-            {"customer_text": text, "orders": [order.model_dump() for order in orders]},
-            ensure_ascii=False,
-        ),
+        input_text=json.dumps(payload, ensure_ascii=False),
     )
     return check_draft(draft, orders, text)
