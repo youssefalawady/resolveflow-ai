@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # SDK from ANTHROPIC_API_KEY or `ant auth login`, never stored in settings.
     agents_provider: Literal["off", "anthropic"] = "off"
     agents_model: str = "claude-sonnet-5-5"
+    # Staff routes need this bearer token outside development and test; unset means they are
+    # closed there. A shared token only proves "staff"; the staff id is self-declared.
+    staff_token: SecretStr | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
