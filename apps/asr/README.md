@@ -39,7 +39,7 @@ readings. Accuracy notes are in `docs/STATUS.md`.
 
 `resolveflow_asr.tts` serves `POST /speak` (`{"text": "...", "language": "ar"|"en"}` -> WAV,
 22.05 kHz) with [NVIDIA Magpie TTS Multilingual 357M](https://huggingface.co/nvidia/magpie_tts_multilingual_357m)
-(NVIDIA Open Model License), speaker Sofia, on 127.0.0.1:8767. It needs NeMo, so it runs in its own
+(NVIDIA Open Model License), speaker Leo, on 127.0.0.1:8767. It needs NeMo, so it runs in its own
 environment:
 
 ```bash

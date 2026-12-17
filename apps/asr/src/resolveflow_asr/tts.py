@@ -33,7 +33,7 @@ GPU = threading.Lock()  # one model on the GPU: one synthesis at a time
 class Speak(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_CHARS)
     language: Language
-    speaker: Literal["Aria", "Jason", "John", "Leo", "Sofia"] = "Sofia"
+    speaker: Literal["Aria", "Jason", "John", "Leo", "Sofia"] = "Leo"
 
 
 @lru_cache
@@ -149,7 +149,7 @@ def speak(body: Speak) -> Response:
 def main() -> None:
     import uvicorn
 
-    synthesize("جاهز.", "ar", "Sofia")  # load and warm up before taking requests
+    synthesize("جاهز.", "ar", "Leo")  # load and warm up before taking requests
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("TTS_PORT", "8767")))
 
 
