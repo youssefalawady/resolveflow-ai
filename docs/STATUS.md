@@ -9,6 +9,21 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 7, the complaint conversation (17 December 2026)
+
+- `POST /complaints/conversation` runs one customer turn of: describe -> confirm the read-back ->
+  case opened and decided by policy -> choose an offered remedy -> confirm it -> executed. The state
+  travels with the client and grants nothing: the case is reloaded for the caller each turn,
+  proposals are matched against the stored offer, and opening the case uses the same checks as
+  `POST /complaints`. Money moves only after the customer picks a remedy and says yes to it.
+- Replies are templates in Arabic or English filled with checked values. Plain yes/no, option
+  numbers and remedy names are read without a model; only an unclear choice goes to the model, and
+  its option number is range-checked. A correction ("no, I meant ...") re-reads everything said.
+  Asking for a person after the case is open escalates it.
+- `POST /complaints/speech` returns the transcript and the other reading for the next turn.
+- 29 tests in `tests/test_agents_dialog.py`; 6 deliberate mutations all caught. 252 backend tests.
+- Not done: spoken replies (TTS), the customer and staff screens in `apps/web`.
+
 ## Checkpoint 6, voice intake with NVIDIA Nemotron ASR (17 December 2026)
 
 - New `apps/asr`: a small FastAPI service around `nvidia/nemotron-3.5-asr-streaming-0.6b`
