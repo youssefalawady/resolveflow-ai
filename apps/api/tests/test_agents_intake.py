@@ -256,3 +256,9 @@ async def test_intake_reports_an_unavailable_model_and_when_agents_are_off(
         harness.agents_on({INTAKE: [TransientModelError("down")] * 3})
         assert (await post_text(http, ref, "hello")).status_code == 502
         assert (await post_text(http, ref, "   ")).status_code == 422
+
+
+def test_an_unclear_order_question_lists_the_customers_orders() -> None:
+    result = check_draft(draft(issue_type="late"), [KETTLE, TWO_LINES], "اللمبة لسه ما وصلتش")
+    assert result.missing == ["order"]
+    assert result.questions == ["ما هو رقم الطلب المقصود؟ ORD-1 (Kettle) أو ORD-2 (Speaker, Cable)"]

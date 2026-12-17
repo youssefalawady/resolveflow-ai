@@ -34,6 +34,8 @@ propose the complaint fields. You cannot approve, promise or change anything.
   Match by the product the customer names too. If they name a product, or an order number, that is
   in none of the orders, use null: never move their complaint onto a different product.
 - line_number and quantity: take them from the chosen order's lines. Use null if unclear.
+  quantity is how many units have the problem (how many are missing or damaged), not how many
+  were ordered: "I got one lamp instead of two" means quantity 1.
 - issue_type: damaged, missing_item, wrong_item, late, undelivered, refund_request,
   duplicate_charge or other. Use null if the text does not say.
 - human_requested: true only if the customer asks for a person.
@@ -177,7 +179,7 @@ def check_draft(draft: IntakeDraft, orders: list[OrderContext], text: str) -> In
         ready=ready,
         fields=fields,
         missing=missing,
-        questions=[QUESTIONS[language][name] for name in missing],
+        questions=[question(name, language, orders) for name in missing],
         read_back=read_back(fields, description) if ready else None,
     )
 
@@ -218,6 +220,19 @@ ISSUE_LABELS: dict[str, dict[str, str]] = {
         "other": "فيه مشكلة أخرى",
     },
 }
+
+
+def question(missing: str, language: Language, orders: list[OrderContext]) -> str:
+    """The fixed question; for the order, also the customer's own orders to choose from."""
+    text = QUESTIONS[language][missing]
+    if missing != "order" or not orders:
+        return text
+    listed = [
+        f"{item.order_number} ({', '.join(str(line['description']) for line in item.lines)})"
+        for item in orders
+    ]
+    joiner = " أو " if language == "ar" else " or "
+    return f"{text} {joiner.join(listed)}"
 
 
 def read_back(fields: ProposedFields, description: str | None) -> str:
