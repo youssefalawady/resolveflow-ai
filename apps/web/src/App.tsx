@@ -1,126 +1,81 @@
 import { useEffect, useState } from 'react'
 
+import { Conversation } from './console/Conversation'
+import { Operations } from './console/Operations'
 import { VoiceLab } from './voice-lab/VoiceLab'
 
-type ServiceState = 'checking' | 'online' | 'offline'
+type Health = 'checking' | 'online' | 'offline'
 
-type HealthResponse = {
-  status: 'ok' | 'not_ready'
-  service: string
-  checks: Record<string, 'up' | 'down'> | null
-}
+const PAGES = [
+  { path: '/', label: 'Live demo' },
+  { path: '/cases', label: 'Cases & agents' },
+  { path: '/voice-lab', label: 'Voice lab' },
+]
 
-type EnvironmentState = {
-  api: ServiceState
-  database: ServiceState
-}
-
-const initialState: EnvironmentState = {
-  api: 'checking',
-  database: 'checking',
-}
-
-async function readEnvironmentHealth(): Promise<EnvironmentState> {
-  const [liveResponse, readyResponse] = await Promise.all([
-    fetch('/api/health/live'),
-    fetch('/api/health/ready'),
-  ])
-
-  const readiness = (await readyResponse.json()) as HealthResponse
-
-  return {
-    api: liveResponse.ok ? 'online' : 'offline',
-    database:
-      readyResponse.ok && readiness.checks?.database === 'up' ? 'online' : 'offline',
-  }
-}
-
-function StatusBadge({ state }: { state: ServiceState }) {
-  return (
-    <span className={`status status--${state}`}>
-      <span className="status__dot" aria-hidden="true" />
-      {state}
-    </span>
-  )
-}
-
-function Foundation() {
-  const [environment, setEnvironment] = useState<EnvironmentState>(initialState)
-
+function useHealth(): Health {
+  const [health, setHealth] = useState<Health>('checking')
   useEffect(() => {
-    let active = true
-
-    readEnvironmentHealth()
-      .then((health) => {
-        if (active) setEnvironment(health)
-      })
-      .catch(() => {
-        if (active) setEnvironment({ api: 'offline', database: 'offline' })
-      })
-
+    let alive = true
+    const check = () =>
+      fetch('/api/health/ready')
+        .then((response) => alive && setHealth(response.ok ? 'online' : 'offline'))
+        .catch(() => alive && setHealth('offline'))
+    void check()
+    const timer = setInterval(check, 10000)
     return () => {
-      active = false
+      alive = false
+      clearInterval(timer)
     }
   }, [])
+  return health
+}
 
-  const foundationReady =
-    environment.api === 'online' && environment.database === 'online'
-
+function LiveDemo() {
+  const [caseId, setCaseId] = useState<string | null>(null)
   return (
-    <main className="page-shell">
-      <section className="hero" aria-labelledby="page-title">
-        <p className="eyebrow">ResolveFlow AI</p>
-        <h1 id="page-title">Development foundation</h1>
-        <p className="hero__summary">
-          The application shell is connected. Complaint workflows, agents, and voice features
-          will be added in later checkpoints.
-        </p>
-
-        <div className={`summary-card ${foundationReady ? 'summary-card--ready' : ''}`}>
-          <span className="summary-card__label">Environment</span>
-          <strong>{foundationReady ? 'Ready for development' : 'Checking services'}</strong>
-        </div>
-
-        <div className="service-grid" aria-label="Service status">
-          <article className="service-card">
-            <div>
-              <span className="service-card__number">01</span>
-              <h2>FastAPI</h2>
-              <p>HTTP boundary and health endpoints</p>
-            </div>
-            <StatusBadge state={environment.api} />
-          </article>
-
-          <article className="service-card">
-            <div>
-              <span className="service-card__number">02</span>
-              <h2>PostgreSQL</h2>
-              <p>Durable project data and migrations</p>
-            </div>
-            <StatusBadge state={environment.database} />
-          </article>
-
-          <article className="service-card">
-            <div>
-              <span className="service-card__number">03</span>
-              <h2>React</h2>
-              <p>Customer and staff interfaces</p>
-            </div>
-            <StatusBadge state="online" />
-          </article>
-        </div>
-
-        <p className="checkpoint-note">
-          Checkpoint 2 · Foundation only · No customer data or hosted AI services
-        </p>
-        <a className="primary-link" href="/voice-lab">
-          Open Checkpoint 3 voice lab
-        </a>
-      </section>
-    </main>
+    <div className="split">
+      <Conversation onCase={setCaseId} />
+      <Operations focus={caseId} live />
+    </div>
   )
 }
 
 export default function App() {
-  return window.location.pathname === '/voice-lab' ? <VoiceLab /> : <Foundation />
+  const [path, setPath] = useState(window.location.pathname)
+  const health = useHealth()
+  useEffect(() => {
+    const back = () => setPath(window.location.pathname)
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+  const go = (next: string) => {
+    window.history.pushState(null, '', next)
+    setPath(next)
+  }
+  if (path === '/voice-lab') return <VoiceLab />
+  return (
+    <div className="console">
+      <nav className="topbar" aria-label="Main">
+        <strong className="brand">
+          ResolveFlow <span>AI</span>
+        </strong>
+        {PAGES.map((page) => (
+          <a
+            key={page.path}
+            href={page.path}
+            className={path === page.path ? 'tab tab--on' : 'tab'}
+            onClick={(event) => {
+              if (page.path === '/voice-lab') return
+              event.preventDefault()
+              go(page.path)
+            }}
+          >
+            {page.label}
+          </a>
+        ))}
+        <span className={`health health--${health}`}>API {health}</span>
+      </nav>
+      {path === '/cases' ? <Operations /> : <LiveDemo />}
+    </div>
+  )
 }
