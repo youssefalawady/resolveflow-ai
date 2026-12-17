@@ -14,6 +14,7 @@ through the same checks as POST /complaints.
 
 import json
 import re
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -114,6 +115,57 @@ def words(text: str) -> list[str]:
             for w in WORDS.findall(folded)] + WORDS.findall(folded)  # fmt: skip
 
 
+THOUSAND = {"الف", "thousand"}
+MONEY_WORDS = {"جنيه", "جنية", "مبلغ", "فلوس", "amount", "pounds", "pound", "egp"}
+DOUBT_WORDS = {"المفروض", "مفروض", "غلط", "قليل", "اكتر", "should", "supposed", "wrong", "more"}
+
+
+def disputes_amount(text: str, proposals: Sequence[Proposal]) -> bool:
+    """The customer names another amount, or says the amount offered is wrong."""
+    offered = {p.amount_minor // 100 for p in proposals if p.amount_minor}
+    if not offered:
+        return False
+    said = set(words(text))
+    named = {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", text)}
+    if said & THOUSAND:
+        named.add(1000)
+    if any(n >= 10 and n not in offered for n in named):
+        return True
+    return bool(said & MONEY_WORDS and said & DOUBT_WORDS)
+
+
+def explain_amount(proposals: Sequence[Proposal], language: Language) -> str:
+    """Where each offered amount comes from. The amount itself is the policy's, not ours."""
+    parts = []
+    for p in proposals:
+        cash = money(p.amount_minor, p.currency, language)
+        if p.remedy == Remedy.REFUND:
+            parts.append(
+                f"الـ {cash} دي تمن القطعة اللي فيها المشكلة (العدد {p.quantity or 1}) زي ما هي "
+                "في الأوردر، من غير مصاريف التوصيل"
+                if language == "ar"
+                else f"{cash} is the price of the affected item (quantity {p.quantity or 1}) "
+                "as on the order, without the delivery fee"
+            )
+        elif p.remedy == Remedy.DELIVERY_FEE_REFUND:
+            parts.append(
+                f"الـ {cash} دي مصاريف التوصيل اللي اتدفعت"
+                if language == "ar"
+                else f"{cash} is the delivery fee you paid"
+            )
+    if language == "ar":
+        return (
+            "، و".join(parts)
+            + ". المبلغ ده محسوب من الأوردر ومقدرش أغيّره بنفسي. لو شايف إنه غلط قول «موظف»"
+            " وهحوّلك لحد يراجعه. "
+        )
+    return (
+        "; ".join(parts)
+        + ". The amount comes from your order and I cannot change it myself. If you think it is"
+        ' wrong, say "agent" and a person will review it. '
+    )
+
+
 def wants_human(text: str) -> bool:
     folded = text.lower().translate(ARABIC_FOLD)
     return bool(HUMAN & set(words(text))) or any(p in folded for p in HUMAN_PHRASES)
@@ -181,6 +233,28 @@ def short_ref(case_id: UUID) -> str:
     return case_id.hex[:8].upper()
 
 
+REASONS = {
+    "WITHIN_DELIVERY_PROMISE": (
+        "الأوردر لسه في معاد التوصيل",
+        "the order is still within its delivery time",
+    ),
+    "IN_TRANSIT": ("الشحنة لسه في الطريق", "the parcel is still on its way"),
+    "PARCEL_IN_TRANSIT": ("الشحنة لسه في الطريق", "the parcel is still on its way"),
+    "DELIVERY_UPDATE_AVAILABLE": ("فيه تحديث لمعاد التوصيل", "there is a delivery update"),
+    "DELIVERED": ("الأوردر اتسلّم", "the order was delivered"),
+    "DELIVERY_COMPLETE": ("الأوردر اتسلّم", "the order was delivered"),
+    "INSUFFICIENT_UNREFUNDED_AMOUNT": ("الفلوس رجعتلك قبل كده", "the money was already refunded"),
+    "OUTSIDE_WINDOW": ("الشكوى بعد المدة المسموحة", "the complaint is past the allowed time"),
+}
+
+
+def reason_text(code: str, language: Language) -> str:
+    plain = REASONS.get(code)
+    if plain:
+        return plain[language == "en"]
+    return "حسب سياسة المتجر" if language == "ar" else "under the store policy"
+
+
 def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
     ref = short_ref(view.case_id)
     ar = language == "ar"
@@ -205,12 +279,13 @@ def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
         )
         if ar:
             return (
-                f"راجعنا الأوردر، وحسب السياسة مفيش حاجة تانية نقدر نعملها ({reason}). "
+                f"راجعنا الأوردر، ومفيش حاجة تانية نقدر نعملها: {reason_text(reason, language)}. "
                 f"رقم الشكوى {ref}.",
                 "done",
             )
         return (
-            f"We checked your order; policy needs no further action ({reason}). Number {ref}.",
+            "We checked your order and there is nothing more to do: "
+            f"{reason_text(reason, language)}. Number {ref}.",
             "done",
         )
     return (
@@ -379,6 +454,9 @@ class Dialog:
             return DialogReply(state=state.model_copy(update={"stage": stage}), say=say, case=view)
         if wants_human(text):
             return await self.to_human(state, view)
+        if disputes_amount(text, view.proposals):
+            say = explain_amount(view.proposals, language) + say_case(view, language)[0]
+            return DialogReply(state=state, say=say, case=view)
         chosen = pick_proposal(text, view.proposals)
         if chosen is None:
             options = [
@@ -396,7 +474,8 @@ class Dialog:
             if draft.option is not None and draft.option <= len(view.proposals):
                 chosen = view.proposals[draft.option - 1]
         if chosen is None:
-            return DialogReply(state=state, say=TEXT[language]["which"], case=view)
+            say = TEXT[language]["which"] + " " + say_case(view, language)[0]
+            return DialogReply(state=state, say=say, case=view)
         new = state.model_copy(
             update={"stage": "confirm_choice", "proposal_id": chosen.proposal_id}
         )
@@ -412,6 +491,11 @@ class Dialog:
             return DialogReply(state=state.model_copy(update={"stage": stage}), say=say, case=view)
         if wants_human(text):
             return await self.to_human(state, view)
+        if disputes_amount(text, [proposal]):
+            say = explain_amount([proposal], language) + TEXT[language]["confirm_choice"].format(
+                what=describe(proposal, language)
+            )
+            return DialogReply(state=state, say=say, case=view)
         answer = yes_or_no(text)
         if answer != "yes":
             say = TEXT[language]["not_done"] + say_case(view, language)[0]

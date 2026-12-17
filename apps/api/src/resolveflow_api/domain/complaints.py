@@ -44,7 +44,7 @@ MESSAGES = {
         "اختار الحل المناسب عشان نكمل.",
     ),
     CaseState.EXECUTE: ("Your agreement was recorded.", "سجلنا موافقتك."),
-    CaseState.RESOLVED: ("Your complaint is complete.", "تم إغلاق الشكوى."),
+    CaseState.RESOLVED: ("Your complaint is complete.", "الشكوى اتقفلت."),
     CaseState.ESCALATED: ("Your complaint was sent for human review.", "حوّلنا الشكوى للمراجعة."),
 }
 

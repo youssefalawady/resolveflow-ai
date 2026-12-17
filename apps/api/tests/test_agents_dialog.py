@@ -7,7 +7,13 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from resolveflow_api.agents.dialog import money, pick_proposal, wants_human, yes_or_no
+from resolveflow_api.agents.dialog import (
+    disputes_amount,
+    money,
+    pick_proposal,
+    wants_human,
+    yes_or_no,
+)
 from resolveflow_api.domain.complaint_contracts import Proposal
 from resolveflow_api.main import app
 from resolveflow_api.policies.evaluator import Remedy
@@ -206,6 +212,42 @@ async def test_saying_no_to_the_remedy_changes_nothing(
     assert refused["state"]["stage"] == "choose" and refused["state"]["proposal_id"] is None
     assert refused["case"]["state"] == "AWAITING_AGREEMENT"
     assert refused["case"]["state_version"] == opened["case"]["state_version"]
+
+
+@pytest.mark.parametrize(
+    ("said", "disputed"),
+    [
+        ("المفروض ترجعلي ألف جنيه مش تسعمية", True),
+        ("مش المفروض يبقى 1000 مش 900", True),
+        ("the amount is wrong, it should be more", True),
+        ("أيوه الـ 900 تمام", False),
+        ("عايز الفلوس", False),
+        ("المفروض تبعتولي واحدة جديدة", False),
+    ],
+)
+def test_a_disputed_amount_is_noticed(said: str, disputed: bool) -> None:
+    assert disputes_amount(said, offer(Remedy.REFUND, Remedy.REPLACEMENT)) is disputed
+    assert not disputes_amount(said, offer(Remedy.REPLACEMENT)[:0])
+
+
+async def test_disputing_the_amount_explains_it_and_changes_nothing(
+    harness: Harness,  # noqa: F811
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    damaged = scenarios["damaged_item"]
+    ref = await customer_ref(db_engine, damaged)
+    harness.agents_on({INTAKE: [draft(damaged.order_number, "damaged")]})
+    async with client() as http:
+        opened = await opened_case(http, ref, damaged)
+        first = await turn(http, ref, opened["state"], "the amount should be 5000")
+        chosen = await turn(http, ref, first["state"], "1")
+        again = await turn(http, ref, chosen["state"], "no, it should be 5000 pounds")
+    assert "cannot change it myself" in first["say"] and first["state"]["stage"] == "choose"
+    assert "cannot change it myself" in again["say"]
+    assert again["state"]["stage"] == "confirm_choice"
+    assert again["case"]["state"] == "AWAITING_AGREEMENT"
+    assert again["case"]["state_version"] == opened["case"]["state_version"]
 
 
 async def test_asking_for_a_person_escalates_the_case(
