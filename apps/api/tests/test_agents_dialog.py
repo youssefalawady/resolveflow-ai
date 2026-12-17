@@ -28,6 +28,8 @@ CHOICE = "The customer was offered numbered options"
         ("أيوه صح، هو ده الطلب", "yes"),
         ("ايوه", "yes"),
         ("تمام", "yes"),
+        ("وصح", "yes"),  # speech often joins "and" to the word
+        ("ولا", "no"),
         ("Yes, that's right", "yes"),
         ("لا مش ده", "no"),
         ("لأ", "no"),

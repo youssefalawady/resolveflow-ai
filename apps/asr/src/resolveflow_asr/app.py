@@ -20,6 +20,7 @@ from resolveflow_asr.choose import choose
 MODEL = os.environ.get("ASR_MODEL", "nvidia/nemotron-3.5-asr-streaming-0.6b")
 MAX_SECONDS = 60
 MAX_BYTES = 12 * 1024 * 1024
+PAD_SECONDS = 0.4
 
 app = FastAPI(title="ResolveFlow ASR")
 
@@ -55,7 +56,10 @@ def decode_wav(body: bytes) -> np.ndarray:
     if len(mono) / source_rate > MAX_SECONDS:
         raise HTTPException(status_code=413, detail=f"Audio longer than {MAX_SECONDS} s.")
     rate = engine()[2]
-    return soxr.resample(mono, source_rate, rate) if source_rate != rate else mono
+    audio = soxr.resample(mono, source_rate, rate) if source_rate != rate else mono
+    # Short answers ("yes", "صح") clipped at the edges are often not heard; add a little silence.
+    pad = np.zeros(int(rate * PAD_SECONDS), dtype=np.float32)
+    return np.concatenate([pad, audio.astype(np.float32), pad])
 
 
 @app.get("/health")

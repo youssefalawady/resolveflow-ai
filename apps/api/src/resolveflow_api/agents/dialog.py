@@ -122,6 +122,8 @@ def wants_human(text: str) -> bool:
 def yes_or_no(text: str) -> Literal["yes", "no"] | None:
     """A plain yes or no, read only from the first words. Anything longer is not a yes."""
     tokens = WORDS.findall(text.lower().translate(ARABIC_FOLD))
+    # Arabic joins "and" to the next word: "وصح", "ولا". Read the word without it.
+    tokens = [t[1:] if t.startswith("و") and t[1:] in YES | NO else t for t in tokens]
     if not tokens:
         return None
     if tokens[0] in NO or tokens[0] == "مش":
@@ -193,6 +195,10 @@ def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
         if ar:
             return f"حوّلنا شكوتك لموظف خدمة عملاء وهيتواصل معاك. رقم الشكوى {ref}.", "done"
         return f"Your complaint is with our customer service team. Number {ref}.", "done"
+    if view.state == CaseState.RESOLVED and view.decision and view.decision.eligible:
+        if ar:
+            return f"الشكوى دي اتحلّت خلاص. رقم الشكوى {ref}.", "done"
+        return f"This complaint has already been resolved. Number {ref}.", "done"
     if view.state == CaseState.RESOLVED:
         reason = (
             view.decision.reason_codes[0] if view.decision and view.decision.reason_codes else ""
