@@ -34,3 +34,31 @@ readings. Accuracy notes are in `docs/STATUS.md`.
 ## Tests
 
 `pytest apps/asr/tests` covers the language choice and needs no GPU. CI does not run this package.
+
+## Spoken replies (TTS)
+
+`resolveflow_asr.tts` serves `POST /speak` (`{"text": "...", "language": "ar"|"en"}` -> WAV,
+22.05 kHz) with [NVIDIA Magpie TTS Multilingual 357M](https://huggingface.co/nvidia/magpie_tts_multilingual_357m)
+(NVIDIA Open Model License), speaker Sofia, on 127.0.0.1:8767. It needs NeMo, so it runs in its own
+environment:
+
+```bash
+sudo apt install -y build-essential cmake      # NeMo builds C/C++ extensions
+uv venv --python 3.12 ~/rf-tts && source ~/rf-tts/bin/activate
+uv pip install --index-url https://download.pytorch.org/whl/cu128 torch torchaudio
+uv pip install "nemo_toolkit[tts] @ git+https://github.com/NVIDIA/NeMo.git@main" kaldialign peft num2words fastapi "uvicorn[standard]" soundfile
+python -m resolveflow_asr.tts                 # downloads the model once
+```
+
+Notes from trying it (17 December 2026, RTX 5080 Laptop):
+- NeMo's language table has no `ar` entry, so Arabic fell back to the English tokenizer and came
+  out as silence or noise. The service maps `ar` to the checkpoint's `arabic_MSA_chartokenizer`.
+- Arabic replies that name English products are spoken piece by piece in each language; numbers
+  become words first (long ones digit by digit); case references are not read out.
+- NeMo text normalization made Arabic slightly worse, so it is off.
+- Speed is about real time (a 10 s reply takes about 10 s); about 3.3 GB of VRAM. Clients should
+  request one sentence at a time and play each as it arrives.
+- Checked by sending the audio back through the ASR: the words come back nearly intact. The
+  Arabic is Modern Standard, not Egyptian.
+
+`pytest apps/asr/tests` runs the text preparation tests only where `num2words` is installed.

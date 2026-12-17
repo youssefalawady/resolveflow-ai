@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     staff_token: SecretStr | None = None
     # Local speech recognition service (apps/asr), e.g. http://127.0.0.1:8766. Unset: no voice.
     asr_url: str | None = None
+    # Local text-to-speech service (apps/asr, resolveflow_asr.tts), e.g. http://127.0.0.1:8767.
+    tts_url: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

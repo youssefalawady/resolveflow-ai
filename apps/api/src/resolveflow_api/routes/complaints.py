@@ -4,7 +4,7 @@ import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import (
@@ -32,6 +32,7 @@ from resolveflow_api.domain.complaint_contracts import ComplaintView, ContinueCo
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
+from resolveflow_api.voice.tts import TtsClient, TtsUnavailable
 from resolveflow_api.workflow.agent_graph import AgentOutcome, AgentWorkflow
 from resolveflow_api.workflow.runtime import build_agent_workflow
 
@@ -369,3 +370,32 @@ async def hear_speech(request: Request, customer_ref: CustomerRef, asr: Asr) -> 
     if not transcript.best:
         raise HTTPException(status_code=422, detail="No speech was heard. Please try again.")
     return HeardSpeech.of(transcript)
+
+
+def tts_client() -> TtsClient | None:
+    """The speech synthesis service when TTS_URL is set, otherwise None."""
+    url = get_settings().tts_url
+    return TtsClient(url) if url else None
+
+
+Tts = Annotated[TtsClient | None, Depends(tts_client)]
+
+
+class SpeakText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
+    language: Literal["ar", "en"]
+
+
+@router.post("/speak", response_class=Response)
+async def speak_reply(body: SpeakText, customer_ref: CustomerRef, tts: Tts) -> Response:
+    """A conversation reply spoken as WAV, for the customer to hear. Not stored."""
+    del customer_ref  # only callers with a customer session may use speech synthesis
+    if tts is None:
+        raise HTTPException(status_code=503, detail="Spoken replies are switched off.")
+    try:
+        wav = await tts.speak(body.text, body.language)
+    except TtsUnavailable as error:
+        raise HTTPException(status_code=502, detail="Speech synthesis is unavailable.") from error
+    return Response(wav, media_type="audio/wav")

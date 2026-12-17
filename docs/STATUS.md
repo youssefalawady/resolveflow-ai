@@ -9,6 +9,16 @@ Last updated: **25 November 2026**
   fields, role scope on bound tools and an unknown case. Three deliberate code breaks made
   them fail, so they do detect leaks.
 - Next: B2.2, one role agent that reads its tools, calls the fake model and returns a `Finding`.
+## Checkpoint 8, spoken replies with NVIDIA Magpie TTS (17 December 2026)
+
+- `apps/asr` gains a TTS service (`resolveflow_asr.tts`, Magpie TTS Multilingual 357M, local GPU)
+  and the API gains `POST /complaints/speak` (`TTS_URL`; text at most 600 characters; anything that
+  is not a WAV file is not passed on). Setup and the problems found are in `apps/asr/README.md`.
+- Arabic needed a fix: NeMo had no tokenizer mapping for `ar`. Replies are now checked by sending
+  the audio back through the ASR, and come back nearly word for word.
+- Not done: speed is about real time, so long replies start late; the demo page plays sentence by
+  sentence to hide it. The voice is Modern Standard Arabic, not Egyptian.
+
 ## Checkpoint 7, the complaint conversation (17 December 2026)
 
 - `POST /complaints/conversation` runs one customer turn of: describe -> confirm the read-back ->

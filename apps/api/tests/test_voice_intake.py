@@ -8,10 +8,11 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from resolveflow_api.main import app
-from resolveflow_api.routes.complaints import asr_client
+from resolveflow_api.routes.complaints import asr_client, tts_client
 from resolveflow_api.seed import ScenarioIds
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
 from resolveflow_api.voice.numbers import spoken_digits_to_numbers
+from resolveflow_api.voice.tts import TtsClient
 from tests.test_agents_routes import Harness, client, harness  # noqa: F401
 from tests.test_workflow_agents import customer_ref
 
@@ -200,3 +201,41 @@ async def test_voice_is_off_without_the_service_or_the_agents(
         assert (await post_voice(http, ref, b"")).status_code == 413
         assert (await post_voice(http, ref, b"x" * (12 * 1024 * 1024 + 1))).status_code == 413
     assert fake.calls == 0
+
+
+async def test_spoken_replies_come_back_as_wav(
+    harness: Harness,  # noqa: F811
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ref = await customer_ref(db_engine, scenarios["damaged_item"])
+    sent: list[Any] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, content=b"RIFF....WAVEdata")
+
+    def broken(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"<html>oops</html>")
+
+    body = {"text": "فهمت أن الطلب وصل تالفاً", "language": "ar"}
+    headers = {"X-Demo-Customer-Ref": ref}
+    async with client() as http:
+        app.dependency_overrides[tts_client] = lambda: None
+        off = await http.post("/complaints/speak", json=body, headers=headers)
+        app.dependency_overrides[tts_client] = lambda: TtsClient(
+            "http://tts.test", transport=httpx.MockTransport(handle)
+        )
+        on = await http.post("/complaints/speak", json=body, headers=headers)
+        too_long = await http.post(
+            "/complaints/speak", json={**body, "text": "x" * 601}, headers=headers
+        )
+        app.dependency_overrides[tts_client] = lambda: TtsClient(
+            "http://tts.test", transport=httpx.MockTransport(broken)
+        )
+        bad = await http.post("/complaints/speak", json=body, headers=headers)
+    assert off.status_code == 503
+    assert on.status_code == 200 and on.headers["content-type"] == "audio/wav"
+    assert on.content.startswith(b"RIFF") and sent == [body]
+    assert too_long.status_code == 422 and len(sent) == 1
+    assert bad.status_code == 502  # a reply that is not a WAV file is not passed on
