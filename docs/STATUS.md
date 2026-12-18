@@ -14,6 +14,11 @@ Last updated: **18 December 2026**
 - Identity on a call is a server-signed caller token (`CALL_SIGNING_KEY`, random per process if
   unset). Name plus order number is demo-level identity; a real line needs a one-time code or the
   caller's verified number. Wrong details and unknown orders get the same answer.
+- The who-is-calling replies are worded by Claude like a person on the phone: it says when it
+  did not catch the words, repeats back the part it heard, and does not repeat itself. Claude
+  sees only what the caller said, nothing stored. The reader handles misheard words ("ركب الأرض")
+  and numbers spoken in pieces; after a failed lookup the name is kept and only the number asked
+  again. Checked live with garbled text from a real call.
 - Verified: 287 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint and 24
   tests. Live by text with Claude Sonnet 5.5: a caller saying "منى" matched customer "Mona", then
   intake, confirmation and offers. Not yet verified: a spoken call through a real microphone.
