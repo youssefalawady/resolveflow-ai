@@ -1,0 +1,57 @@
+"""Web calls: the assistant answers, finds out who is calling, then handles the complaint.
+
+POST /calls/start answers the call with a greeting. POST /calls/turn takes each thing the caller
+says. Until the caller's name and order number match an order, the call has no customer; after
+that every turn runs as the order's customer, through the same conversation and checks as
+POST /complaints/conversation. Speech goes through /complaints/speech and /complaints/speak.
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from resolveflow_api.agents import caller
+from resolveflow_api.agents.dialog import DialogReply, DialogState
+from resolveflow_api.config import get_settings
+from resolveflow_api.routes.complaints import (
+    Agents,
+    Clock,
+    DialogTurn,
+    complaint_session,
+    dialog_turn,
+)
+
+router = APIRouter(prefix="/calls", tags=["calls"])
+
+Session = Annotated[AsyncSession, Depends(complaint_session)]
+
+
+def call_key() -> bytes:
+    configured = get_settings().call_signing_key
+    return caller.signing_key(configured.get_secret_value() if configured else None)
+
+
+@router.post("/start")
+async def start_call(session: Session) -> DialogReply:
+    """Answer a call: greet the caller and ask who they are."""
+    del session  # calls exist only where the complaint routes do (development and test)
+    return DialogReply(state=DialogState(stage="identify"), say=caller.TEXT["ar"]["greeting"])
+
+
+@router.post("/turn")
+async def call_turn(
+    body: DialogTurn,
+    background: BackgroundTasks,
+    session: Session,
+    now: Clock,
+    agents: Agents,
+) -> DialogReply:
+    """One thing the caller said, and the reply to speak back."""
+    key = call_key()
+    if body.state.stage == "identify":
+        return await dialog_turn(body, background, session, now, agents, "", key)
+    customer_ref = caller.verify(body.state.caller, key)
+    if customer_ref is None:
+        raise HTTPException(status_code=403, detail="This call has not identified a customer.")
+    return await dialog_turn(body, background, session, now, agents, customer_ref, key)

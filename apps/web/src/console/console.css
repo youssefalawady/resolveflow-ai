@@ -217,3 +217,31 @@
   padding: 0.5rem;
 }
 .hidden { display: none !important; }
+
+.call-button {
+  background: #16a34a;
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.call-button--end { background: #dc2626; }
+.callbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: #0d1426;
+  font-size: 0.85rem;
+}
+.callbar__dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #16a34a; }
+.callbar--ringing .callbar__dot, .callbar--thinking .callbar__dot { background: #eab308; animation: pulse 1s infinite; }
+.callbar--speaking .callbar__dot { background: var(--accent); animation: pulse 0.6s infinite; }
+.callbar__meter { flex: 1; height: 0.35rem; background: #1e293b; border-radius: 999px; overflow: hidden; }
+.callbar__meter span { display: block; height: 100%; background: #16a34a; transition: width 0.1s; }
+.callbar__time { font-variant-numeric: tabular-nums; color: var(--muted); }
+@keyframes pulse { 50% { opacity: 0.3; } }

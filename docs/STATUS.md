@@ -1,8 +1,25 @@
 # Project Status
 
-Last updated: **16 December 2026**
+Last updated: **18 December 2026**
 
-## Team integration on 16 December
+## Web call (18 December)
+
+- Merged #14, #15 and #18 into `main`: the voice bridge to the complaint workflow (Nemotron ASR,
+  Claude dialog in Egyptian Arabic and English, ElevenLabs replies with a Magpie fallback), the
+  staff operations view, the web console and the development-only demo shop.
+- New on `feature/web-call`: the customer rings the assistant from the web page. It greets the
+  caller as Mostafa, asks for their name and order number, and continues only when the order
+  exists and the name matches its customer; then the usual conversation, case, policy and agents
+  run as that customer. The page listens hands-free and ends each turn on 0.9 s of silence.
+- Identity on a call is a server-signed caller token (`CALL_SIGNING_KEY`, random per process if
+  unset). Name plus order number is demo-level identity; a real line needs a one-time code or the
+  caller's verified number. Wrong details and unknown orders get the same answer.
+- Verified: 287 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint and 24
+  tests. Live by text with Claude Sonnet 5.5: a caller saying "منى" matched customer "Mona", then
+  intake, confirmation and offers. Not yet verified: a spoken call through a real microphone.
+- Still open: a staff member taking over a live call, a phone number (Twilio Media Streams is the
+  proposed route), deployment, rehearsal, CP3 owner review and the hosted-model evaluation budget.
+
 
 This summary supersedes older branch-specific next steps and PR states below. Checkpoints 1 and 2 merged in #1 and #2. The integration candidate includes the following work.
 

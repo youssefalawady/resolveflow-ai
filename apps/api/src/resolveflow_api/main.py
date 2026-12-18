@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from resolveflow_api.config import get_settings
+from resolveflow_api.routes.calls import router as calls_router
 from resolveflow_api.routes.complaints import router as complaints_router
 from resolveflow_api.routes.demo import router as demo_router
 from resolveflow_api.routes.health import router as health_router
@@ -19,6 +20,7 @@ app.include_router(voice_lab_router)
 app.include_router(complaints_router)
 app.include_router(staff_router)
 app.include_router(demo_router)
+app.include_router(calls_router)
 
 
 @app.get("/", include_in_schema=False)

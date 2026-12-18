@@ -1,5 +1,6 @@
 """A complaint conversation, one customer turn at a time (text or speech).
 
+(identify on a call) ->
 intake -> confirm -> (case opened, policy decides) -> choose -> confirm_choice -> done
 
 The model only reads what the customer said. Every reply the customer hears is a template filled
@@ -23,6 +24,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from resolveflow_api.agents import caller as callers
 from resolveflow_api.agents.intake import IntakeProposal, ProposedFields, propose_intake
 from resolveflow_api.agents.llm import StructuredLLM
 from resolveflow_api.domain.case_state import CaseState
@@ -39,7 +41,7 @@ from resolveflow_api.policies.evaluator import Remedy
 
 logger = logging.getLogger(__name__)
 
-Stage = Literal["intake", "confirm", "choose", "confirm_choice", "done"]
+Stage = Literal["identify", "intake", "confirm", "choose", "confirm_choice", "done"]
 Language = Literal["ar", "en"]
 Said = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 MAX_SAID = 6
@@ -58,6 +60,12 @@ class DialogState(BaseModel):
     # The last lines of the conversation, for the reply writer only. Client-held: it grants
     # nothing, every decision re-reads the case from the database.
     history: Annotated[list[Said], Field(max_length=MAX_HISTORY)] = []
+    # On a call: what the caller said about who they are, and the signed caller token once the
+    # order and name matched (see agents/caller.py). The token is checked on every turn.
+    caller_name: callers.Name | None = None
+    caller_order: callers.OrderText | None = None
+    caller: Annotated[str, StringConstraints(max_length=120)] | None = None
+    tries: Annotated[int, Field(ge=0, le=callers.MAX_TRIES)] = 0
 
 
 class DialogReply(BaseModel):
@@ -377,6 +385,8 @@ class ReplyDraft(BaseModel):
 
 WRITER_RULES = """\
 You write the next spoken reply of a store's customer service assistant on a phone-style call.
+- You are Mostafa (مصطفى), a man: in Arabic speak of yourself in the masculine (آسف، متأكد).
+  Address the customer by the gender their name or words show; if unclear, stay neutral.
 - language "ar": Egyptian colloquial Arabic (عامية مصرية), the way a friendly Cairo agent talks;
   never Modern Standard Arabic. Product names, card names and order numbers stay as written.
   language "en": plain, warm English.
@@ -393,12 +403,18 @@ You write the next spoken reply of a store's customer service assistant on a pho
 
 class Dialog:
     def __init__(
-        self, session: AsyncSession, now: datetime, llm: StructuredLLM, customer_ref: str
+        self,
+        session: AsyncSession,
+        now: datetime,
+        llm: StructuredLLM,
+        customer_ref: str,
+        signing_key: bytes = callers.PROCESS_KEY,
     ) -> None:
         self.session = session
         self.now = now
         self.llm = llm
         self.customer_ref = customer_ref
+        self.signing_key = signing_key
 
     def workflow(self) -> ComplaintWorkflow:
         return ComplaintWorkflow(self.session, self.now)
@@ -409,7 +425,8 @@ class Dialog:
         language = state.language or ("ar" if re.search(r"[؀-ۿ]", text) else "en")
         state = state.model_copy(update={"language": language})
         reply = await self.step(state, text, alternatives)
-        say = await self.write(reply, text, language)
+        # Who-is-calling replies stay fixed: short, and they must not echo stored names.
+        say = reply.say if state.stage == "identify" else await self.write(reply, text, language)
         history = [*state.history, f"customer: {text}"[:1000], f"agent: {say}"[:1000]]
         new = reply.state.model_copy(update={"history": history[-MAX_HISTORY:]})
         return reply.model_copy(update={"state": new, "say": say})
@@ -493,6 +510,8 @@ class Dialog:
         self, state: DialogState, text: str, alternatives: list[str] | None
     ) -> DialogReply:
         language = state.language or "en"
+        if state.stage == "identify":
+            return await self.identify(state, text)
         if state.stage == "intake":
             return await self.intake(state, text, alternatives)
         if state.stage == "confirm":
@@ -502,6 +521,48 @@ class Dialog:
         if state.stage == "confirm_choice":
             return await self.confirm_choice(state, text)
         return DialogReply(state=state, say=TEXT[language]["finished"])
+
+    async def identify(self, state: DialogState, text: str) -> DialogReply:
+        """Take the caller's name and order number; go on once the order is theirs."""
+        language = state.language or "ar"
+        lines = callers.TEXT[language]
+        details = await callers.read_details(self.llm, text, state.caller_name, state.caller_order)
+        name = details.name or state.caller_name
+        number = (
+            callers.order_number(details.order_number)
+            or callers.order_number(text)
+            or state.caller_order
+        )
+        state = state.model_copy(update={"caller_name": name, "caller_order": number})
+        if not name and not number:
+            return DialogReply(state=state, say=lines["ask_both"])
+        if not name:
+            return DialogReply(state=state, say=lines["ask_name"])
+        if not number:
+            return DialogReply(
+                state=state, say=lines["ask_order"].format(name=callers.first_name(name))
+            )
+        async with self.session.begin():
+            owner = await callers.order_owner(self.session, number)
+        if owner is None or not await callers.same_person(self.llm, name, owner[1]):
+            tries = state.tries + 1
+            if tries >= callers.MAX_TRIES:
+                done = state.model_copy(update={"stage": "done", "tries": tries})
+                return DialogReply(state=done, say=lines["give_up"])
+            again = state.model_copy(
+                update={"tries": tries, "caller_name": None, "caller_order": None}
+            )
+            return DialogReply(state=again, say=lines["not_found"])
+        known = f"رقم الأوردر {number}" if language == "ar" else f"My order is {number}"
+        found = state.model_copy(
+            update={
+                "stage": "intake",
+                "caller": callers.sign(owner[0], self.signing_key),
+                "said": [known],
+            }
+        )
+        say = lines["welcome"].format(name=callers.first_name(name), order=number)
+        return DialogReply(state=found, say=say)
 
     async def intake(
         self, state: DialogState, text: str, alternatives: list[str] | None

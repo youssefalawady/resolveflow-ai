@@ -30,7 +30,7 @@ const customerHeaders = {
 }
 const staffHeaders = { 'X-Staff-Id': STAFF_ID }
 
-export type Stage = 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
+export type Stage = 'identify' | 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
 
 export type DialogState = {
   stage: Stage
@@ -40,6 +40,11 @@ export type DialogState = {
   case_id: string | null
   proposal_id: string | null
   history: string[]
+  // On a call: who the caller said they are, and the server-signed token once checked.
+  caller_name?: string | null
+  caller_order?: string | null
+  caller?: string | null
+  tries?: number
 }
 
 export type CaseSummary = { case_id: string; state: string; state_version: number }
@@ -165,6 +170,27 @@ export async function converse(
   const response = await fetch('/api/complaints/conversation', {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return readJson<DialogReply>(response)
+}
+
+/** Answer a web call: the assistant's greeting and the state for the first turn. */
+export async function startCall(): Promise<DialogReply> {
+  return readJson<DialogReply>(await fetch('/api/calls/start', { method: 'POST' }))
+}
+
+/** One thing the caller said on a call; the call carries who the caller is. */
+export async function callTurn(
+  text: string,
+  state: DialogState,
+  alternatives: string[] = [],
+): Promise<DialogReply> {
+  const body: Record<string, unknown> = { text, state }
+  if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
+  const response = await fetch('/api/calls/turn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   return readJson<DialogReply>(response)

@@ -3,6 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 
+// A call in the test: the caller says one thing, then the line goes quiet.
+const callerSays = vi.hoisted(() => ({ left: 1 }))
+vi.mock('./console/call', () => ({
+  ring: async () => undefined,
+  openListener: async () => ({
+    next: async () => (callerSays.left-- > 0 ? new Blob(['wav'], { type: 'audio/wav' }) : null),
+    pause: () => undefined,
+    resume: () => undefined,
+    close: () => undefined,
+    level: () => 0.3,
+  }),
+}))
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -121,5 +134,30 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Cases & agents' }))
     fireEvent.click(screen.getByRole('link', { name: 'Live demo' }))
     expect(screen.getByText('اللمبة بايظة')).toBeVisible()
+  })
+
+  it('rings the assistant, which checks who is calling before the complaint', async () => {
+    callerSays.left = 1
+    const turns: { state: { stage: string } }[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/calls/start') {
+        return json({ state: { stage: 'identify', said: [], fields: null, language: null, case_id: null, proposal_id: null, history: [] }, say: 'أهلاً بيك، معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك ورقم الأوردر؟' })
+      }
+      if (url === '/api/complaints/speech') return json({ text: 'أنا منى ورقم الأوردر 55555', language: 'ar', alternatives: [] })
+      if (url === '/api/calls/turn') {
+        turns.push(JSON.parse(String(init?.body)))
+        return json({ state: { stage: 'intake', said: ['رقم الأوردر ORD-55555'], fields: null, language: 'ar', case_id: null, proposal_id: null, history: [], caller: 'WEB-ABC.sig', caller_order: 'ORD-55555' }, say: 'أهلاً يا منى، لقيت الأوردر رقم ORD-55555. قولّي إيه المشكلة فيه؟' })
+      }
+      return route(url, init)
+    })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
+    expect(await screen.findByText(/معاك مصطفى المساعد الذكي/)).toBeVisible()
+    expect(await screen.findByText('أنا منى ورقم الأوردر 55555')).toBeVisible()
+    expect(await screen.findByText(/caller verified/)).toBeVisible()
+    expect(await screen.findByText(/لقيت الأوردر رقم ORD-55555/)).toBeVisible()
+    expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
+    expect(turns[0].state.stage).toBe('identify')
   })
 })

@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { caseDetail, converse, hear, money, speak, type DialogState, type TimelineEntry } from './api'
+import {
+  callTurn,
+  caseDetail,
+  converse,
+  hear,
+  money,
+  speak,
+  startCall,
+  type DialogReply,
+  type DialogState,
+  type TimelineEntry,
+} from './api'
+import { openListener, ring, type Listener } from './call'
 import { Shop } from './Shop'
 import { record, type Recording } from './recorder'
 
@@ -9,11 +21,27 @@ type Line = { who: 'customer' | 'agent' | 'error' | 'activity'; text: string; me
 const GREETING = 'أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.\nHi! Tell me what went wrong with your order.'
 
 const STAGES: Record<string, string> = {
+  identify: 'التعرّف عليك',
   intake: 'فهم الشكوى',
   confirm: 'تأكيد',
   choose: 'اختيار الحل',
   confirm_choice: 'تأكيد الحل',
   done: 'خلصت',
+}
+
+type CallState = 'off' | 'ringing' | 'speaking' | 'listening' | 'thinking'
+
+const CALL_STATUS: Record<CallState, string> = {
+  off: '',
+  ringing: '📞 بيرن...',
+  speaking: '🗣️ مصطفى بيتكلم',
+  listening: '👂 بسمعك... اتكلم براحتك',
+  thinking: '💭 بيفكّر...',
+}
+
+function clock(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 const WHO: Record<string, string> = {
@@ -69,7 +97,29 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const player = useRef<HTMLAudioElement | null>(null)
   const bottom = useRef<HTMLDivElement | null>(null)
   const shown = useRef<Set<number>>(new Set())
+  const stateNow = useRef<DialogState | null>(null)
+  const listener = useRef<Listener | null>(null)
+  const inCall = useRef(false)
+  const [call, setCall] = useState<CallState>('off')
+  const [callStarted, setCallStarted] = useState(0)
+  const [now, setNow] = useState(0)
+  const [level, setLevel] = useState(0)
   const caseId = state?.case_id ?? null
+
+  function remember(next: DialogState | null) {
+    stateNow.current = next
+    setState(next)
+  }
+
+  // While on a call: the call timer and the microphone meter.
+  useEffect(() => {
+    if (call === 'off') return
+    const timer = setInterval(() => {
+      setNow(Date.now())
+      setLevel(listener.current?.level() ?? 0)
+    }, 120)
+    return () => clearInterval(timer)
+  }, [call])
 
   // Follow the case: every agent step and workflow step appears in the chat as it happens.
   useEffect(() => {
@@ -101,26 +151,55 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     bottom.current?.scrollIntoView?.({ behavior: 'smooth' })
   }, [lines, busy])
 
-  async function say(text: string) {
+  /** Speak a reply; resolves when it has been heard (or could not be played). */
+  async function play(text: string) {
     player.current?.pause()
-    if (!voiceOn) return
+    if (!voiceOn && !inCall.current) return
     const language = /[؀-ۿ]/.test(text) ? 'ar' : 'en'
     const spoken = await speak(text, language).catch(() => null)
     if (!spoken) return
     setVoice(spoken.provider === 'elevenlabs' ? 'ElevenLabs' : spoken.provider || 'TTS')
     const audio = new Audio(URL.createObjectURL(spoken.audio))
     player.current = audio
-    await audio.play().catch(() => undefined)
+    await new Promise<void>((resolve) => {
+      audio.onended = () => resolve()
+      audio.onerror = () => resolve()
+      audio.onpause = () => resolve()
+      audio.play().catch(() => resolve())
+    })
   }
 
-  async function send(text: string, alternatives: string[] = [], meta?: string) {
-    if (!text.trim()) return
+  function say(text: string) {
+    void play(text)
+  }
+
+  async function send(
+    text: string,
+    alternatives: string[] = [],
+    meta?: string,
+  ): Promise<DialogReply | null> {
+    if (!text.trim()) return null
     setLines((all) => [...all, { who: 'customer', text, meta }])
     setBusy('بيفكّر...')
     const started = performance.now()
+    const current = stateNow.current
+    // A call (and what follows it) runs as the caller it identified, not the page's profile.
+    const onCall = current !== null && (current.stage === 'identify' || Boolean(current.caller))
     try {
-      const reply = await converse(text, state, alternatives)
-      setState(reply.state)
+      const reply =
+        onCall && current
+          ? await callTurn(text, current, alternatives)
+          : await converse(text, current, alternatives)
+      if (onCall && !current?.caller && reply.state.caller) {
+        setLines((all) => [
+          ...all,
+          {
+            who: 'activity',
+            text: `🪪 Identity check: name + ${reply.state.caller_order} match the order's customer → caller verified`,
+          },
+        ])
+      }
+      remember(reply.state)
       if (reply.case) onCase(reply.case.case_id)
       const fields = reply.intake?.fields
       if (fields && reply.state.stage !== 'done' && !reply.case) {
@@ -143,7 +222,8 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         { who: 'agent', text: reply.say, meta: `${stage}${caseState} · ${seconds}s` },
       ])
       setBusy(null)
-      void say(reply.say)
+      if (!inCall.current) say(reply.say)
+      return reply
     } catch (error) {
       setLines((all) => [
         ...all,
@@ -154,7 +234,77 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         },
       ])
       setBusy(null)
+      return null
     }
+  }
+
+  async function speakOnCall(text: string) {
+    setCall('speaking')
+    listener.current?.pause()
+    await play(text)
+  }
+
+  function hangUp() {
+    const open = listener.current
+    inCall.current = false
+    listener.current = null
+    player.current?.pause()
+    setCall('off')
+    setBusy(null)
+    if (!open) return
+    open.close()
+    setLines((all) => [...all, { who: 'activity', text: '📴 المكالمة خلصت' }])
+  }
+
+  /** Ring the assistant: it answers, checks who is calling, then handles the complaint. */
+  async function startTheCall() {
+    if (inCall.current) return
+    player.current?.pause()
+    let opened: Listener
+    try {
+      opened = await openListener()
+    } catch {
+      setLines((all) => [...all, { who: 'error', text: 'المايك مش متاح في المتصفح ده.' }])
+      return
+    }
+    opened.pause()
+    listener.current = opened
+    inCall.current = true
+    shown.current = new Set()
+    remember(null)
+    setLines([{ who: 'activity', text: '📞 بتتصل بمصطفى، المساعد الذكي...' }])
+    setCallStarted(Date.now())
+    setCall('ringing')
+    await ring()
+    try {
+      if (!inCall.current) return
+      const hello = await startCall()
+      remember(hello.state)
+      setLines((all) => [...all, { who: 'agent', text: hello.say, meta: `📞 ${STAGES.identify}` }])
+      await speakOnCall(hello.say)
+      while (inCall.current) {
+        setCall('listening')
+        opened.resume()
+        const wav = await opened.next()
+        if (!wav || !inCall.current) break
+        opened.pause()
+        setCall('thinking')
+        setBusy('بيسمع...')
+        const heard = await hear(wav).catch(() => null)
+        if (!heard || !heard.text.trim()) {
+          setBusy(null)
+          continue
+        }
+        const meta = `🎤 ${heard.language}${heard.alternatives.length ? ` · ${heard.alternatives.join(' | ')}` : ''}`
+        const reply = await send(heard.text, heard.alternatives, meta)
+        if (!reply || !inCall.current) continue
+        await speakOnCall(reply.say)
+        if (reply.state.stage === 'done') break
+      }
+    } catch (error) {
+      setLines((all) => [...all, { who: 'error', text: String((error as Error).message) }])
+    }
+    hangUp()
   }
 
   async function toggleMic() {
@@ -182,11 +332,11 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   }
 
   function restart() {
-    player.current?.pause()
+    hangUp()
     shown.current = new Set()
-    setState(null)
+    remember(null)
     setLines([{ who: 'agent', text: GREETING }])
-    void say('أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.')
+    say('أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.')
   }
 
   const listening = recording.current !== null
@@ -197,6 +347,15 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
           <p className="eyebrow">Customer</p>
           <h2>المحادثة</h2>
         </div>
+        {call === 'off' ? (
+          <button type="button" className="call-button" onClick={() => void startTheCall()}>
+            📞 اتصل بمصطفى
+          </button>
+        ) : (
+          <button type="button" className="call-button call-button--end" onClick={hangUp}>
+            📴 إنهاء المكالمة
+          </button>
+        )}
         <label className="toggle">
           <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
           صوت {voice && <span className="chip">{voice}</span>}
@@ -206,6 +365,16 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         <summary>أوردراتي</summary>
         <Shop onProfile={() => restart()} />
       </details>
+      {call !== 'off' && (
+        <div className={`callbar callbar--${call}`} role="status">
+          <span className="callbar__dot" />
+          <strong>{CALL_STATUS[call]}</strong>
+          <span className="callbar__meter">
+            <span style={{ width: `${Math.round((call === 'listening' ? level : 0) * 100)}%` }} />
+          </span>
+          <span className="callbar__time">{clock(now - callStarted)}</span>
+        </div>
+      )}
       <div className="chat" dir="auto">
         {lines.map((line, index) => (
           <div key={index} className={`bubble bubble--${line.who}`} dir="auto">

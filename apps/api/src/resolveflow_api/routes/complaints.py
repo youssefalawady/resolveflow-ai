@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from resolveflow_api.agents import events
+from resolveflow_api.agents.caller import PROCESS_KEY
 from resolveflow_api.agents.contracts import AgentRole, Finding
 from resolveflow_api.agents.dialog import Dialog, DialogReply, DialogState
 from resolveflow_api.agents.intake import IntakeProposal, propose_intake
@@ -360,13 +361,27 @@ async def converse(
     The reply says what to tell the customer and carries the state for the next turn. Opening the
     case and every remedy go through the same checks as POST /complaints and /continue.
     """
+    if body.state.stage == "identify":
+        raise HTTPException(status_code=422, detail="Calls go through /calls/turn.")
+    return await dialog_turn(body, background, session, now, agents, customer_ref)
+
+
+async def dialog_turn(
+    body: DialogTurn,
+    background: BackgroundTasks,
+    session: AsyncSession,
+    now: datetime,
+    agents: AgentWorkflow | None,
+    customer_ref: str,
+    signing_key: bytes = PROCESS_KEY,
+) -> DialogReply:
+    """One turn for a known customer, or for an unidentified caller (customer_ref "")."""
     if agents is None:
         raise HTTPException(status_code=503, detail="Agents are switched off.")
     alternatives = body.alternatives if body.alternatives else None
+    dialog = Dialog(session, now, agents.llm, customer_ref, signing_key)
     try:
-        reply = await Dialog(session, now, agents.llm, customer_ref).turn(
-            body.state, body.text, alternatives
-        )
+        reply = await dialog.turn(body.state, body.text, alternatives)
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
         raise complaint_error(error) from error
     except ModelError as error:

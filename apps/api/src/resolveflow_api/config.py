@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # ELEVENLABS_API_KEY. When it fails, the local TTS_URL service answers instead, if set.
     elevenlabs_voice_id: str | None = None
     elevenlabs_tts_model: str = "eleven_v4"
+    # Signs caller tokens on web calls. Unset: a random key per process, so calls end on restart.
+    call_signing_key: SecretStr | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
