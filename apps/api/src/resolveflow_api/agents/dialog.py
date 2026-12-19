@@ -431,7 +431,9 @@ class Dialog:
         language = state.language or ("ar" if re.search(r"[؀-ۿ]", text) else "en")
         state = state.model_copy(update={"language": language})
         reply = await self.step(state, text, alternatives)
-        say = await self.write(reply, text, language, heard=state.stage == "identify")
+        # Still finding out who is calling: the writer sees only what the caller said.
+        heard = state.stage == "identify" and reply.state.stage in ("identify", "done")
+        say = await self.write(reply, text, language, heard=heard)
         history = [*state.history, f"customer: {text}"[:1000], f"agent: {say}"[:1000]]
         new = reply.state.model_copy(update={"history": history[-MAX_HISTORY:]})
         return reply.model_copy(update={"state": new, "say": say})
@@ -540,7 +542,11 @@ class Dialog:
     async def identify(
         self, state: DialogState, text: str, alternatives: list[str] | None
     ) -> DialogReply:
-        """Take the caller's name and order number; go on once the order is theirs."""
+        """Name first, then the problem with its order number; go on once the order is theirs.
+
+        What the caller says while being identified is kept, so the problem they already told
+        reaches intake as soon as the order checks out.
+        """
         language = state.language or "ar"
         lines = callers.TEXT[language]
         details = await callers.read_details(
@@ -552,15 +558,17 @@ class Dialog:
             or callers.order_number(text)
             or state.caller_order
         )
+        told = [*state.said, text][-(MAX_SAID - 1) :]
+        before = state.caller_name
         state = state.model_copy(update={"caller_name": name, "caller_order": number})
-        if not name and not number:
-            return DialogReply(state=state, say=lines["ask_both"])
         if not name:
-            return DialogReply(state=state, say=lines["ask_name"])
+            return DialogReply(state=state.model_copy(update={"said": told}), say=lines["ask_name"])
         if not number:
-            return DialogReply(
-                state=state, say=lines["ask_order"].format(name=callers.first_name(name))
-            )
+            first = callers.first_name(name)
+            # The name just arrived: ask what is wrong, as a person would; later, the number.
+            new_name = state.caller_name != before
+            say = lines["ask_problem"].format(name=first) if new_name else lines["ask_order"]
+            return DialogReply(state=state.model_copy(update={"said": told}), say=say)
         async with self.session.begin():
             owner = await callers.order_owner(self.session, number)
         if owner is None or not await callers.same_person(self.llm, name, owner[1]):
@@ -569,18 +577,18 @@ class Dialog:
                 done = state.model_copy(update={"stage": "done", "tries": tries})
                 return DialogReply(state=done, say=lines["give_up"])
             # Speech recognition mishears numbers more than names: keep the name, ask the number.
-            again = state.model_copy(update={"tries": tries, "caller_order": None})
+            again = state.model_copy(update={"tries": tries, "caller_order": None, "said": told})
             return DialogReply(state=again, say=lines["not_found"])
         known = f"رقم الأوردر {number}" if language == "ar" else f"My order is {number}"
         found = state.model_copy(
             update={
                 "stage": "intake",
                 "caller": callers.sign(owner[0], self.signing_key),
-                "said": [known],
+                "said": [known, *state.said],
             }
         )
-        say = lines["welcome"].format(name=callers.first_name(name), order=number)
-        return DialogReply(state=found, say=say)
+        self.customer_ref = owner[0]  # from here the call runs as the order's customer
+        return await self.intake(found, text, alternatives)
 
     async def intake(
         self, state: DialogState, text: str, alternatives: list[str] | None

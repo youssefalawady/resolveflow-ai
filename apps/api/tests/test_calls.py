@@ -69,7 +69,7 @@ async def test_the_assistant_answers_checks_the_caller_and_takes_the_complaint(
         digits = number.removeprefix("ORD-")
         model = harness.agents_on(
             {
-                CALLER: [details("منى", digits)],
+                CALLER: [details("منى", None), details(None, digits)],
                 NAME: [json.dumps({"same": True})],
                 INTAKE: [draft(number, "damaged")],
             }
@@ -79,16 +79,18 @@ async def test_the_assistant_answers_checks_the_caller_and_takes_the_complaint(
         call = started.json()
         assert "مصطفى" in call["say"] and call["state"]["stage"] == "identify"
 
-        known = await say(http, call["state"], f"أنا منى ورقم الأوردر {digits}")
-        assert known["state"]["stage"] == "intake"
-        assert known["say"] == f"أهلاً يا منى، لقيت الأوردر رقم {number}. قولّي إيه المشكلة فيه؟"
-        assert caller.verify(known["state"]["caller"], caller.PROCESS_KEY) == ref
+        named = await say(http, call["state"], "أنا منى")
+        assert named["say"] == "أهلاً يا منى. قولّي، إيه المشكلة اللي عندك؟"
+        assert named["state"]["stage"] == "identify" and named["state"]["caller"] is None
 
-        complaint = await say(http, known["state"], "السماعة وصلت مكسورة")
+        # The order number and the problem come together, as they would to a person.
+        complaint = await say(http, named["state"], f"السماعة وصلت مكسورة، رقم الأوردر {digits}")
+        assert caller.verify(complaint["state"]["caller"], caller.PROCESS_KEY) == ref
         assert complaint["state"]["stage"] == "confirm"
         assert number in complaint["say"]
     intake = json.loads(model.requests_for(INTAKE)[0].input_text)
-    assert number in intake["customer_text"]  # the order said at the start reaches intake
+    assert number in intake["customer_text"]
+    assert "مكسورة" in intake["customer_text"]  # the problem told while identifying
     assert [o["order_number"] for o in intake["orders"]] == [number]  # Mona's orders only
 
 
@@ -124,13 +126,15 @@ async def test_missing_details_are_asked_for_one_at_a_time(
 ) -> None:
     harness = phone  # noqa: F811
     harness.agents_on({CALLER: [details("Mona", None), details(None, None)]})
+    # (the second answer tells the problem but no order number)
     async with client() as http:
         state = (await http.post("/calls/start")).json()["state"]
         name_only = await say(http, state, "أنا منى")
-        assert name_only["say"] == "أهلاً يا Mona. رقم الأوردر كام؟"
+        assert name_only["say"] == "أهلاً يا Mona. قولّي، إيه المشكلة اللي عندك؟"
         assert name_only["state"]["caller_name"] == "Mona"
-        nothing = await say(http, name_only["state"], "استنى ثانية")
-        assert nothing["say"] == "أهلاً يا Mona. رقم الأوردر كام؟"  # the name is kept
+        problem = await say(http, name_only["state"], "السماعة بايظة")
+        assert problem["say"] == "تمام، ورقم الأوردر كام عشان أشوفه؟"  # the name is kept
+        assert problem["state"]["said"] == ["أنا منى", "السماعة بايظة"]
 
 
 async def test_a_call_cannot_skip_or_forge_the_check(

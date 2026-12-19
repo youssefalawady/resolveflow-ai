@@ -8,8 +8,9 @@ Last updated: **18 December 2026**
   Claude dialog in Egyptian Arabic and English, ElevenLabs replies with a Magpie fallback), the
   staff operations view, the web console and the development-only demo shop.
 - New on `feature/web-call`: the customer rings the assistant from the web page. It greets the
-  caller as Mostafa, asks for their name and order number, and continues only when the order
-  exists and the name matches its customer; then the usual conversation, case, policy and agents
+  caller as Mostafa and asks their name, then "what's the problem?"; the caller tells the problem
+  and the order number together, as to a person. It continues only when the order exists and the
+  name matches its customer, and the problem already told goes straight to intake; then the usual conversation, case, policy and agents
   run as that customer. The page listens hands-free and ends each turn on 0.9 s of silence.
 - Identity on a call is a server-signed caller token (`CALL_SIGNING_KEY`, random per process if
   unset). Name plus order number is demo-level identity; a real line needs a one-time code or the

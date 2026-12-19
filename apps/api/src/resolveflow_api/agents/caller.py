@@ -1,8 +1,10 @@
 """Who is calling: the caller's name and order number, checked against the order's customer.
 
-A call starts with no customer. The assistant greets the caller, asks for their name and order
-number, and looks the order up. Only when the order exists and the spoken name matches its
-customer does the call get a signed caller token; every later turn runs as that customer.
+A call starts with no customer. The assistant greets the caller and asks their name, then asks
+what the problem is; the caller tells the problem and the order number the way they would to a
+person, and the assistant looks the order up. Only when the order exists and the spoken name
+matches its customer does the call get a signed caller token; every later turn runs as that
+customer.
 
 The token is signed with the server's key, so a client cannot write its own. A name plus an order
 number is demo-level identity, not authentication: a real deployment needs a one-time code or the
@@ -38,27 +40,24 @@ ORDER_DIGITS = re.compile(r"\d{4,}")
 
 TEXT = {
     "ar": {
-        "greeting": "أهلاً بيك، معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك ورقم الأوردر؟",
-        "ask_both": "ممكن تقولّي اسم حضرتك ورقم الأوردر؟",
-        "ask_name": "تمام، واسم حضرتك إيه؟",
-        "ask_order": "أهلاً يا {name}. رقم الأوردر كام؟",
+        "greeting": "أهلاً بيك، معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك؟",
+        "ask_name": "تمام، وممكن أعرف اسم حضرتك؟",
+        "ask_problem": "أهلاً يا {name}. قولّي، إيه المشكلة اللي عندك؟",
+        "ask_order": "تمام، ورقم الأوردر كام عشان أشوفه؟",
         "not_found": "معلش، مش لاقي أوردر بالرقم ده باسم حضرتك. "
         "ممكن تقولّي رقم الأوردر تاني رقم رقم؟",
         "give_up": "معلش، مش قادر أتأكد من البيانات. "
         "راجع رقم الأوردر من صفحة أوردراتك وكلّمنا تاني.",
-        "welcome": "أهلاً يا {name}، لقيت الأوردر رقم {order}. قولّي إيه المشكلة فيه؟",
     },
     "en": {
-        "greeting": "Hello, this is Mostafa, your assistant. "
-        "May I have your name and order number?",
-        "ask_both": "Could you tell me your name and your order number?",
-        "ask_name": "Thanks. And your name, please?",
-        "ask_order": "Hi {name}. What is your order number?",
+        "greeting": "Hello, this is Mostafa, your assistant. May I have your name?",
+        "ask_name": "Sure. And may I have your name?",
+        "ask_problem": "Hi {name}. Tell me, what's the problem?",
+        "ask_order": "Got it. What's the order number, so I can look it up?",
         "not_found": "Sorry, I can't find an order with that number under your name. "
         "Could you say the order number again, digit by digit?",
         "give_up": "Sorry, I couldn't confirm those details. Check the order number on your "
         "orders page and call again.",
-        "welcome": "Hi {name}, I found order {order}. What went wrong with it?",
     },
 }
 
@@ -89,8 +88,9 @@ caller_text comes from speech recognition of Egyptian Arabic or English, so it h
 "رقم الأوردر" often comes out as "ركب الأرض", "رقم الأردن", "ركب الوردة" or similar, and "اسمي"
 as "الي" or "اسم". speech_alternatives, when given, are other guesses for the same audio.
 - name: the caller's own name as they said it (first name is enough), or null if they did not
-  say it or you are not fairly sure it is a name. Not a product, a company, a misheard word or
-  the assistant's name (Mostafa / مصطفى is the assistant).
+  say it or you are not fairly sure it is a name. Not a product, a company or a misheard word.
+  "أنا X" or "اسمي X" gives their name even when X is Mostafa / مصطفى like the assistant; only a
+  greeting to the assistant ("أهلاً يا مصطفى") is not their name.
 - order_number: the order number they said, as digits, or null if they did not say one. Spoken
   numbers come in pieces: join the pieces in the order said. "أربعة وسبعين أربعمية اتنين وتسعين"
   is 74492; "سبعة أربعة أربعة تسعة اتنين" is 74492; "74 492" is 74492. Keep any "ORD" prefix.
