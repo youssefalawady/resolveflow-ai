@@ -23,6 +23,14 @@ const GREETING = 'أهلاً بيك! قولّي إيه المشكلة في ال�
 /** Longest a spoken reply may hold the call when its audio never reports an end. */
 const MAX_REPLY_MS = 45_000
 
+/** A step of playing a reply that has not finished in time, so the call can go on. */
+function within<T>(ms: number, step: string, work: Promise<T>): Promise<T> {
+  return Promise.race([
+    work,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`${step} took over ${ms / 1000}s`)), ms)),
+  ])
+}
+
 const STAGES: Record<string, string> = {
   identify: 'التعرّف عليك',
   intake: 'فهم الشكوى',
@@ -174,8 +182,9 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   }
 
   async function playThrough(context: AudioContext, sound: Blob) {
-    if (context.state !== 'running') await context.resume()
-    const buffer = await context.decodeAudioData(await sound.arrayBuffer())
+    if (context.state !== 'running') await within(3000, 'Starting the speaker', context.resume())
+    if (context.state !== 'running') throw new Error(`the speaker is ${context.state}`)
+    const buffer = await within(5000, 'Decoding the reply', context.decodeAudioData(await sound.arrayBuffer()))
     const source = context.createBufferSource()
     source.buffer = buffer
     source.connect(context.destination)
@@ -193,7 +202,10 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         }
         done()
       }
-      const limit = setTimeout(done, buffer.duration * 1000 + 3000)
+      const limit = setTimeout(() => {
+        troubleWithSound(`The speaker did not finish a ${buffer.duration.toFixed(1)}s reply (${context.state})`)
+        done()
+      }, buffer.duration * 1000 + 3000)
       source.onended = done
       stopSound.current = stop
       source.start()
@@ -233,9 +245,17 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         clearTimeout(limit)
         limit = setTimeout(resolve, audio.duration * 1000 + 3000)
       }
+      const started = setTimeout(() => {
+        troubleWithSound('The reply did not start playing within 5s: check the output device')
+        audio.pause()
+      }, 5000)
+      audio.onplaying = () => clearTimeout(started)
       audio.onended = () => resolve()
       audio.onerror = () => resolve()
-      audio.onpause = () => resolve()
+      audio.onpause = () => {
+        clearTimeout(started)
+        resolve()
+      }
       audio.play().catch((error: Error) => {
         troubleWithSound(`${error.name}: ${error.message}`)
         resolve()
