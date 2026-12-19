@@ -3,12 +3,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 
-// A call in the test: the caller says one thing, then the line goes quiet.
-const callerSays = vi.hoisted(() => ({ left: 1 }))
+// A call in the test: the caller says one thing, then the line goes quiet (or, with hold, the
+// caller just stays on the line).
+const callerSays = vi.hoisted(() => ({ left: 1, hold: false }))
 vi.mock('./console/call', () => ({
   ring: async () => undefined,
   openListener: async () => ({
-    next: async () => (callerSays.left-- > 0 ? new Blob(['wav'], { type: 'audio/wav' }) : null),
+    next: () =>
+      callerSays.left-- > 0
+        ? Promise.resolve(new Blob(['wav'], { type: 'audio/wav' }))
+        : callerSays.hold
+          ? new Promise<null>(() => undefined)
+          : Promise.resolve(null),
     pause: () => undefined,
     resume: () => undefined,
     close: () => undefined,
@@ -138,6 +144,7 @@ describe('App', () => {
 
   it('rings the assistant, which checks who is calling before the complaint', async () => {
     callerSays.left = 1
+    callerSays.hold = false
     const turns: { state: { stage: string } }[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
@@ -159,5 +166,31 @@ describe('App', () => {
     expect(await screen.findByText(/لقيت الأوردر رقم ORD-55555/)).toBeVisible()
     expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
     expect(turns[0].state.stage).toBe('identify')
+  })
+
+  it('rings again after hanging up, and a late reply from the first call stays out', async () => {
+    callerSays.left = 1
+    callerSays.hold = true
+    const identify = { stage: 'identify', said: [], fields: null, language: null, case_id: null, proposal_id: null, history: [] }
+    let answerFirstCall: (response: Response) => void = () => undefined
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/calls/start') return json({ state: identify, say: 'معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك؟' })
+      if (url === '/api/complaints/speech') return json({ text: 'أنا عمر', language: 'ar', alternatives: [] })
+      if (url === '/api/calls/turn') return new Promise<Response>((resolve) => (answerFirstCall = resolve))
+      return route(url, init)
+    })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
+    expect(await screen.findByText('أنا عمر')).toBeVisible() // the first call is waiting on its reply
+    fireEvent.click(screen.getByRole('button', { name: '📴 إنهاء المكالمة' }))
+    fireEvent.click(await screen.findByRole('button', { name: '📞 اتصل بمصطفى' }))
+    expect(await screen.findByText(/بسمعك/)).toBeVisible() // the second call answers and listens
+    answerFirstCall(json({ state: { ...identify, language: 'ar' }, say: 'رد متأخر من المكالمة الأولى' }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText('رد متأخر من المكالمة الأولى')).toBeNull()
+    expect(screen.getByText(/بسمعك/)).toBeVisible()
+    expect(screen.getByRole('button', { name: '📴 إنهاء المكالمة' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '📴 إنهاء المكالمة' }))
   })
 })

@@ -20,6 +20,9 @@ type Line = { who: 'customer' | 'agent' | 'error' | 'activity'; text: string; me
 
 const GREETING = 'أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.\nHi! Tell me what went wrong with your order.'
 
+/** Longest a spoken reply may hold the call when its audio never reports an end. */
+const MAX_REPLY_MS = 45_000
+
 const STAGES: Record<string, string> = {
   identify: 'التعرّف عليك',
   intake: 'فهم الشكوى',
@@ -100,6 +103,8 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const stateNow = useRef<DialogState | null>(null)
   const listener = useRef<Listener | null>(null)
   const inCall = useRef(false)
+  // Each call gets a number; a loop left over from an earlier call stops as soon as it wakes.
+  const callId = useRef(0)
   const [call, setCall] = useState<CallState>('off')
   const [callStarted, setCallStarted] = useState(0)
   const [now, setNow] = useState(0)
@@ -162,6 +167,13 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     const audio = new Audio(URL.createObjectURL(spoken.audio))
     player.current = audio
     await new Promise<void>((resolve) => {
+      // Never wait forever: a reply that does not start or end still lets the call go on.
+      let limit = setTimeout(resolve, MAX_REPLY_MS)
+      audio.onloadedmetadata = () => {
+        if (!Number.isFinite(audio.duration)) return
+        clearTimeout(limit)
+        limit = setTimeout(resolve, audio.duration * 1000 + 3000)
+      }
       audio.onended = () => resolve()
       audio.onerror = () => resolve()
       audio.onpause = () => resolve()
@@ -177,6 +189,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     text: string,
     alternatives: string[] = [],
     meta?: string,
+    live: () => boolean = () => true,
   ): Promise<DialogReply | null> {
     if (!text.trim()) return null
     setLines((all) => [...all, { who: 'customer', text, meta }])
@@ -190,6 +203,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         onCall && current
           ? await callTurn(text, current, alternatives)
           : await converse(text, current, alternatives)
+      if (!live()) return null // the call this belonged to has ended
       if (onCall && !current?.caller && reply.state.caller) {
         setLines((all) => [
           ...all,
@@ -225,6 +239,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       if (!inCall.current) say(reply.say)
       return reply
     } catch (error) {
+      if (!live()) return null
       setLines((all) => [
         ...all,
         {
@@ -246,6 +261,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
 
   function hangUp() {
     const open = listener.current
+    callId.current += 1
     inCall.current = false
     listener.current = null
     player.current?.pause()
@@ -269,6 +285,8 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     }
     opened.pause()
     listener.current = opened
+    const id = (callId.current += 1)
+    const live = () => inCall.current && callId.current === id
     inCall.current = true
     shown.current = new Set()
     remember(null)
@@ -277,31 +295,36 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     setCall('ringing')
     await ring()
     try {
-      if (!inCall.current) return
+      if (!live()) return
       const hello = await startCall()
+      if (!live()) return
       remember(hello.state)
       setLines((all) => [...all, { who: 'agent', text: hello.say, meta: `📞 ${STAGES.identify}` }])
       await speakOnCall(hello.say)
-      while (inCall.current) {
+      if (!live()) return
+      while (live()) {
         setCall('listening')
         opened.resume()
         const wav = await opened.next()
-        if (!wav || !inCall.current) break
+        if (!wav || !live()) break
         opened.pause()
         setCall('thinking')
         setBusy('بيسمع...')
         const heard = await hear(wav).catch(() => null)
+        if (!live()) break
         if (!heard || !heard.text.trim()) {
           setBusy(null)
           continue
         }
         const meta = `🎤 ${heard.language}${heard.alternatives.length ? ` · ${heard.alternatives.join(' | ')}` : ''}`
-        const reply = await send(heard.text, heard.alternatives, meta)
-        if (!reply || !inCall.current) continue
+        const reply = await send(heard.text, heard.alternatives, meta, live)
+        if (!reply || !live()) continue
         await speakOnCall(reply.say)
         if (reply.state.stage === 'done') break
       }
+      if (!live()) return
     } catch (error) {
+      if (!live()) return
       setLines((all) => [...all, { who: 'error', text: String((error as Error).message) }])
     }
     hangUp()

@@ -213,6 +213,7 @@ export async function speak(
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: text.slice(0, 600), language }),
+    signal: AbortSignal.timeout(20_000),
   })
   if (!response.ok) return null
   return { audio: await response.blob(), provider: response.headers.get('X-Tts-Provider') ?? '' }
