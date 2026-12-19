@@ -12,6 +12,11 @@ export type Listener = {
   close: () => void
   /** 0-1 loudness of the microphone right now, for a meter. */
   level: () => number
+  /**
+   * The call's audio clock. Replies play through it: it starts after the microphone opens, so it
+   * follows the output a headset switches to for a call, where an earlier one can stall.
+   */
+  context: AudioContext
 }
 
 const SILENCE_TO_END_S = 0.9
@@ -123,6 +128,7 @@ export async function openListener(): Promise<Listener> {
       deliver(null)
     },
     level: () => Math.min(1, current * 12),
+    context,
   }
 }
 

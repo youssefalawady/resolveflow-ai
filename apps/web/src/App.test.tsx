@@ -19,6 +19,7 @@ vi.mock('./console/call', () => ({
     resume: () => undefined,
     close: () => undefined,
     level: () => 0.3,
+    context: null,
   }),
 }))
 

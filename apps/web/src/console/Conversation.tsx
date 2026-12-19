@@ -106,9 +106,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const [voice, setVoice] = useState('')
   const recording = useRef<Recording | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
-  // On a call, replies play through Web Audio, unlocked by the click that rings: Chrome may
-  // refuse to start an <audio> element that long after the click.
-  const output = useRef<AudioContext | null>(null)
+  // On a call, replies play through the listener's Web Audio context (see Listener.context).
   const stopSound = useRef<(() => void) | null>(null)
   const soundTrouble = useRef(false)
   const bottom = useRef<HTMLDivElement | null>(null)
@@ -226,7 +224,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       return
     }
     setVoice(spoken.provider === 'elevenlabs' ? 'ElevenLabs' : spoken.provider || 'TTS')
-    const context = inCall.current ? output.current : null
+    const context = inCall.current ? (listener.current?.context ?? null) : null
     if (context) {
       try {
         await playThrough(context, spoken.audio)
@@ -358,11 +356,6 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   async function startTheCall() {
     if (inCall.current) return
     silence()
-    // Still inside the click: the one moment the browser surely lets the page make sound.
-    if (typeof AudioContext !== 'undefined') {
-      output.current ??= new AudioContext()
-      void output.current.resume().catch(() => undefined)
-    }
     let opened: Listener
     try {
       opened = await openListener()
