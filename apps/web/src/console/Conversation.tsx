@@ -98,6 +98,11 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const [voice, setVoice] = useState('')
   const recording = useRef<Recording | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
+  // On a call, replies play through Web Audio, unlocked by the click that rings: Chrome may
+  // refuse to start an <audio> element that long after the click.
+  const output = useRef<AudioContext | null>(null)
+  const stopSound = useRef<(() => void) | null>(null)
+  const soundTrouble = useRef(false)
   const bottom = useRef<HTMLDivElement | null>(null)
   const shown = useRef<Set<number>>(new Set())
   const stateNow = useRef<DialogState | null>(null)
@@ -156,14 +161,68 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     bottom.current?.scrollIntoView?.({ behavior: 'smooth' })
   }, [lines, busy])
 
+  function silence() {
+    player.current?.pause()
+    stopSound.current?.()
+  }
+
+  /** Say once per page that a reply could not be played, and why. */
+  function troubleWithSound(reason: string) {
+    if (soundTrouble.current) return
+    soundTrouble.current = true
+    setLines((all) => [...all, { who: 'error', text: 'صوت مصطفى ما اشتغلش في المتصفح ده.', meta: reason }])
+  }
+
+  async function playThrough(context: AudioContext, sound: Blob) {
+    if (context.state !== 'running') await context.resume()
+    const buffer = await context.decodeAudioData(await sound.arrayBuffer())
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.connect(context.destination)
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(limit)
+        if (stopSound.current === stop) stopSound.current = null
+        resolve()
+      }
+      const stop = () => {
+        try {
+          source.stop()
+        } catch {
+          // it had not started yet
+        }
+        done()
+      }
+      const limit = setTimeout(done, buffer.duration * 1000 + 3000)
+      source.onended = done
+      stopSound.current = stop
+      source.start()
+    })
+  }
+
   /** Speak a reply; resolves when it has been heard (or could not be played). */
   async function play(text: string) {
-    player.current?.pause()
+    silence()
     if (!voiceOn && !inCall.current) return
     const language = /[؀-ۿ]/.test(text) ? 'ar' : 'en'
-    const spoken = await speak(text, language).catch(() => null)
-    if (!spoken) return
+    const spoken = await speak(text, language).catch((error: Error) => {
+      troubleWithSound(`TTS: ${error.message}`)
+      return null
+    })
+    if (!spoken) {
+      troubleWithSound('TTS returned no audio')
+      return
+    }
     setVoice(spoken.provider === 'elevenlabs' ? 'ElevenLabs' : spoken.provider || 'TTS')
+    const context = inCall.current ? output.current : null
+    if (context) {
+      try {
+        await playThrough(context, spoken.audio)
+        return
+      } catch (error) {
+        troubleWithSound(`Web Audio: ${(error as Error).message}`)
+      }
+    }
     const audio = new Audio(URL.createObjectURL(spoken.audio))
     player.current = audio
     await new Promise<void>((resolve) => {
@@ -177,7 +236,10 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       audio.onended = () => resolve()
       audio.onerror = () => resolve()
       audio.onpause = () => resolve()
-      audio.play().catch(() => resolve())
+      audio.play().catch((error: Error) => {
+        troubleWithSound(`${error.name}: ${error.message}`)
+        resolve()
+      })
     })
   }
 
@@ -264,7 +326,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     callId.current += 1
     inCall.current = false
     listener.current = null
-    player.current?.pause()
+    silence()
     setCall('off')
     setBusy(null)
     if (!open) return
@@ -275,7 +337,12 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   /** Ring the assistant: it answers, checks who is calling, then handles the complaint. */
   async function startTheCall() {
     if (inCall.current) return
-    player.current?.pause()
+    silence()
+    // Still inside the click: the one moment the browser surely lets the page make sound.
+    if (typeof AudioContext !== 'undefined') {
+      output.current ??= new AudioContext()
+      void output.current.resume().catch(() => undefined)
+    }
     let opened: Listener
     try {
       opened = await openListener()
@@ -345,7 +412,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       }
       return
     }
-    player.current?.pause()
+    silence()
     try {
       recording.current = await record()
       setBusy('🔴 بيسجّل... اضغط تاني لما تخلص')
