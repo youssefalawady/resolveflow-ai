@@ -374,12 +374,13 @@ async def dialog_turn(
     agents: AgentWorkflow | None,
     customer_ref: str,
     signing_key: bytes = PROCESS_KEY,
+    account: str | None = None,
 ) -> DialogReply:
     """One turn for a known customer, or for an unidentified caller (customer_ref "")."""
     if agents is None:
         raise HTTPException(status_code=503, detail="Agents are switched off.")
     alternatives = body.alternatives if body.alternatives else None
-    dialog = Dialog(session, now, agents.llm, customer_ref, signing_key)
+    dialog = Dialog(session, now, agents.llm, customer_ref, signing_key, account)
     try:
         reply = await dialog.turn(body.state, body.text, alternatives)
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:

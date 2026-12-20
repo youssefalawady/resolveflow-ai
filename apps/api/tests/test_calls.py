@@ -41,8 +41,11 @@ async def shop_order(http: Any, name: str, scenario: str = "damaged") -> tuple[s
     return ref, order.json()["order_number"]
 
 
-async def say(http: Any, state: dict[str, Any], text: str, status: int = 200) -> dict[str, Any]:
-    response = await http.post("/calls/turn", json={"state": state, "text": text})
+async def say(
+    http: Any, state: dict[str, Any], text: str, status: int = 200, account: str | None = None
+) -> dict[str, Any]:
+    headers = {"X-Demo-Customer-Ref": account} if account else {}
+    response = await http.post("/calls/turn", json={"state": state, "text": text}, headers=headers)
     assert response.status_code == status, response.text
     return dict(response.json())
 
@@ -209,3 +212,48 @@ async def test_an_escalated_call_stays_open_for_staff(phone: Harness) -> None:
         sent = await http.post(f"{url}/messages", json={"text": "أنا معاك"}, headers=token)
         assert sent.status_code == 201, sent.text
         assert [m["text"] for m in sent.json()["messages"]] == ["أنا معاك"]
+
+
+async def test_a_call_from_an_account_needs_the_name_and_an_order_of_that_account(
+    phone: Harness,
+) -> None:
+    async with client() as http:
+        yehia, number = await shop_order(http, "yehia")
+        _, other = await shop_order(http, "Yehia")  # same name, another customer
+        model = phone.agents_on(
+            {
+                CALLER: [
+                    details("محمد", None),
+                    details("يحيى", None),
+                    details(None, other),
+                    details(None, number),
+                ],
+                NAME: [json.dumps({"same": same}) for same in (False, True, True)],
+                INTAKE: [draft(number, "damaged")],
+            }
+        )
+        state = (await http.post("/calls/start")).json()["state"]
+        wrong = await say(http, state, "اسمي محمد", account=yehia)
+        assert "مش هو الاسم المسجّل" in wrong["say"]
+        assert "yehia" not in wrong["say"]  # the right name is not given away
+        assert wrong["state"]["caller_name"] is None and wrong["state"]["tries"] == 1
+        right = await say(http, wrong["state"], "قصدي يحيى", account=yehia)
+        assert "إيه المشكلة" in right["say"] and right["state"]["caller_name"] == "يحيى"
+        not_theirs = await say(http, right["state"], f"رقم {other}", account=yehia)
+        assert "مش لاقي أوردر" in not_theirs["say"] and not_theirs["state"]["caller"] is None
+        found = await say(http, not_theirs["state"], f"رقم {number}", account=yehia)
+        assert caller.verify(found["state"]["caller"], caller.PROCESS_KEY) == yehia
+    assert "yehia" not in "".join(r.input_text for r in model.requests_for(WRITER)[:2])
+
+
+async def test_a_broken_product_is_never_wished_well(phone: Harness) -> None:
+    phone.agents_on(
+        {
+            CALLER: [details("منى", None, "السماعة وصلت مكسورة")],
+            WRITER: [json.dumps({"say": "ألف سلامة عليها! رقم الأوردر كام؟"})],
+        }
+    )
+    async with client() as http:
+        state = (await http.post("/calls/start")).json()["state"]
+        reply = await say(http, state, "أنا منى والسماعة وصلت مكسورة")
+    assert "سلامة" not in reply["say"] and "رقم الأوردر" in reply["say"]

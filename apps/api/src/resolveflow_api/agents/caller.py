@@ -10,6 +10,10 @@ The token is signed with the server's key, so a client cannot write its own. A n
 number is demo-level identity, not authentication: a real deployment needs a one-time code or the
 caller's verified phone number. Wrong details and an unknown order get the same answer, so the
 call does not reveal which orders exist.
+
+A call from the store page also carries the account it was made from. That only narrows the check:
+the name is compared as soon as it is said, and the order has to be on that account. The caller is
+told that the name differs, never what the right one is.
 """
 
 import hashlib
@@ -44,6 +48,8 @@ TEXT = {
         "ask_name": "تمام، وممكن أعرف اسم حضرتك؟",
         "ask_problem": "أهلاً يا {name}. قولّي، إيه المشكلة اللي عندك؟",
         "ask_order": "تمام، ورقم الأوردر كام عشان أشوفه؟",
+        "wrong_name": "معلش، الاسم ده مش هو الاسم المسجّل على الحساب اللي بتكلمنا منه. "
+        "ممكن تقولّي الاسم اللي عملت بيه الحساب؟",
         "not_found": "معلش، مش لاقي أوردر بالرقم ده باسم حضرتك. "
         "ممكن تقولّي رقم الأوردر تاني رقم رقم؟",
         "give_up": "معلش، مش قادر أتأكد من البيانات. "
@@ -54,6 +60,8 @@ TEXT = {
         "ask_name": "Sure. And may I have your name?",
         "ask_problem": "Hi {name}. Tell me, what's the problem?",
         "ask_order": "Got it. What's the order number, so I can look it up?",
+        "wrong_name": "Sorry, that isn't the name on the account you are calling from. "
+        "Could you tell me the name the account was made with?",
         "not_found": "Sorry, I can't find an order with that number under your name. "
         "Could you say the order number again, digit by digit?",
         "give_up": "Sorry, I couldn't confirm those details. Check the order number on your "
@@ -166,6 +174,10 @@ async def order_owner(session: AsyncSession, number: str) -> tuple[str, str] | N
         )
     ).first()
     return (row[0], row[1]) if row else None
+
+
+async def customer_name(session: AsyncSession, customer_ref: str) -> str | None:
+    return await session.scalar(select(Customer.name).where(Customer.external_ref == customer_ref))
 
 
 async def product_names(session: AsyncSession) -> list[str]:

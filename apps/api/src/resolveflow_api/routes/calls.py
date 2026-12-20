@@ -8,7 +8,7 @@ POST /complaints/conversation. Speech goes through /complaints/speech and /compl
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.agents import caller
@@ -53,11 +53,17 @@ async def call_turn(
     session: Session,
     now: Clock,
     agents: Agents,
+    account: Annotated[
+        str | None, Header(alias="X-Demo-Customer-Ref", min_length=1, max_length=40)
+    ] = None,
 ) -> DialogReply:
-    """One thing the caller said, and the reply to speak back."""
+    """One thing the caller said, and the reply to speak back.
+
+    A call from the store page sends the account it was made from; a phone call has none.
+    """
     key = call_key()
     if body.state.stage == "identify":
-        return await dialog_turn(body, background, session, now, agents, "", key)
+        return await dialog_turn(body, background, session, now, agents, "", key, account)
     customer_ref = caller.verify(body.state.caller, key)
     if customer_ref is None:
         raise HTTPException(status_code=403, detail="This call has not identified a customer.")

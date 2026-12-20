@@ -18,8 +18,12 @@ Last updated: **18 December 2026**
 - Staff actions still move no money or stock. A refund or replacement that staff promise is not
   carried out by the system: that needs a team decision and its own idempotent action.
 - `POST /demo/orders` now takes `items` (a list of SKU and quantity) instead of one SKU.
-- Verified: 295 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint, build and
-  29 tests. Live in the browser with Claude Sonnet 5.5: cart order, complaint by chat, escalation,
+- A call made while signed in to the store checks the spoken name against that account at once, and
+  the order must be on that account. The caller hears that the name differs, never the right name.
+- The store remembers the accounts used in a browser, so a customer comes back to earlier orders.
+  There is no password: this is a demo convenience, not sign-in, and it stays on one browser.
+- Verified: 297 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint, build and
+  30 tests. Live in the browser with Claude Sonnet 5.5: cart order, complaint by chat, escalation,
   staff answer and close, and the outcome in the store. Not yet verified: the handoff on a spoken
   call through a real microphone.
 

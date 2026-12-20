@@ -22,6 +22,31 @@ export function saveProfile(profile: Profile | null): void {
   else localStorage.removeItem(PROFILE_KEY)
 }
 
+const ACCOUNTS_KEY = 'resolveflow.accounts'
+
+/** The accounts used in this browser, latest first, to come back to with their orders. */
+export function loadAccounts(): Profile[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) ?? '[]') as Profile[] | null
+    return Array.isArray(saved) ? saved.filter((account) => account?.customer_ref) : []
+  } catch {
+    return []
+  }
+}
+
+export function rememberAccount(profile: Profile): Profile[] {
+  const others = loadAccounts().filter((a) => a.customer_ref !== profile.customer_ref)
+  const accounts = [profile, ...others].slice(0, 10)
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts))
+  return accounts
+}
+
+export function forgetAccount(profile: Profile): Profile[] {
+  const accounts = loadAccounts().filter((a) => a.customer_ref !== profile.customer_ref)
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts))
+  return accounts
+}
+
 // Each tester is their own demo customer; the shared one is the fallback.
 const customerHeaders = {
   get 'X-Demo-Customer-Ref'() {
@@ -238,9 +263,11 @@ export async function callTurn(
 ): Promise<DialogReply> {
   const body: Record<string, unknown> = { text, state }
   if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
+  // Signed in to the store: the name and the order are checked against that account.
+  const account = loadProfile()?.customer_ref
   const response = await fetch('/api/calls/turn', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(account && { 'X-Demo-Customer-Ref': account }) },
     body: JSON.stringify(body),
   })
   return readJson<DialogReply>(response)

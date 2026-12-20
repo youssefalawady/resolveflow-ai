@@ -138,6 +138,39 @@ describe('Store', () => {
     expect(screen.getByText('اللمبة بايظة')).toBeVisible() // the chat is kept
   })
 
+  it('keeps an account, so coming back shows its earlier orders', async () => {
+    const order = { order_number: 'ORD-1', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [] }
+    let made = 0
+    let gone = false
+    serve((url, init) => {
+      if (url === '/api/demo/customers') made += 1
+      if (url === '/api/demo/orders' && gone) return json({ detail: 'Customer not found.' }, 404)
+      const ref = new Headers(init?.headers).get('X-Demo-Customer-Ref')
+      return url === '/api/demo/orders' && ref === 'WEB-ABC' ? json([order]) : null
+    })
+    const enterAs = (name: string) => {
+      fireEvent.change(screen.getByLabelText('اسمك'), { target: { value: name } })
+      fireEvent.click(screen.getByRole('button', { name: 'ابدأ' }))
+    }
+    render(<App />)
+    enterAs('Mona')
+    expect(await screen.findByText('ORD-1')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'خروج' }))
+    expect(screen.queryByText('ORD-1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '👤 Mona' }))
+    expect(await screen.findByText('ORD-1')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'خروج' }))
+    enterAs(' mona ') // typing the name again is the same account
+    expect(await screen.findByText('ORD-1')).toBeVisible()
+    expect(made).toBe(1)
+    // After the shop's data is reset the account is dropped, not kept broken.
+    fireEvent.click(screen.getByRole('button', { name: 'خروج' }))
+    gone = true
+    fireEvent.click(screen.getByRole('button', { name: '👤 Mona' }))
+    expect(await screen.findByText(/ما بقاش موجود/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: '👤 Mona' })).toBeNull()
+  })
+
   it('asks for a name before ordering', async () => {
     serve(() => null)
     render(<App />)

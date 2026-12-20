@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 
 import {
   catalog,
+  forgetAccount,
+  loadAccounts,
   loadCart,
   loadProfile,
   loadScenario,
@@ -9,6 +11,7 @@ import {
   myOrders,
   newCustomer,
   placeOrder,
+  rememberAccount,
   saveCart,
   saveProfile,
   type Cart,
@@ -88,6 +91,10 @@ function Stepper({
 /** The customer's page: products, their orders, and a round button that opens the assistant. */
 export function Store() {
   const [profile, setProfile] = useState<Profile | null>(loadProfile)
+  const [accounts, setAccounts] = useState<Profile[]>(() => {
+    const current = loadProfile()
+    return current ? rememberAccount(current) : loadAccounts()
+  })
   const [name, setName] = useState('')
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<Cart>(loadCart)
@@ -110,7 +117,14 @@ export function Store() {
     const tick = () => {
       void myOrders()
         .then((list) => alive && setOrders(list))
-        .catch(() => undefined)
+        .catch((error: Error) => {
+          // The shop's data was reset: the saved account no longer exists.
+          if (!alive || error.message !== 'Customer not found.') return
+          setAccounts(forgetAccount(profile))
+          saveProfile(null)
+          setProfile(null)
+          setNote({ good: false, text: 'الحساب ده ما بقاش موجود. اعمل حساب جديد.' })
+        })
       void myComplaints()
         .then((list) => alive && setComplaints(list))
         .catch(() => undefined)
@@ -123,12 +137,22 @@ export function Store() {
     }
   }, [profile])
 
+  function enter(account: Profile) {
+    saveProfile(account)
+    setAccounts(rememberAccount(account))
+    setOrders([])
+    setComplaints([])
+    setProfile(account)
+    setName('')
+    setNote(null)
+  }
+
   async function join() {
+    // The same name in this browser is the same person coming back, not a new customer.
+    const typed = name.trim().toLowerCase()
+    const known = accounts.find((account) => account.name.trim().toLowerCase() === typed)
     try {
-      const made = await newCustomer(name.trim())
-      saveProfile(made)
-      setProfile(made)
-      setNote(null)
+      enter(known ?? (await newCustomer(name.trim())))
     } catch {
       setNote({ good: false, text: 'ما قدرناش نسجّلك. جرّب تاني.' })
     }
@@ -217,6 +241,16 @@ export function Store() {
         )}
       </header>
       <main className="store__main">
+        {!profile && accounts.length > 0 && (
+          <section className="accounts" aria-label="حساباتك">
+            <b>ارجع لحسابك:</b>
+            {accounts.map((account) => (
+              <button key={account.customer_ref} type="button" onClick={() => enter(account)}>
+                👤 {account.name}
+              </button>
+            ))}
+          </section>
+        )}
         {note && (
           <p className={note.good ? 'store__note' : 'store__note store__note--bad'} role="status">
             {note.text}
