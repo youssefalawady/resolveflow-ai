@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react'
 
+import { AccountForm } from './AccountForm'
 import {
   catalog,
-  forgetAccount,
-  loadAccounts,
   loadCart,
   loadProfile,
   loadScenario,
   myComplaints,
   myOrders,
-  newCustomer,
   placeOrder,
-  rememberAccount,
   saveCart,
   saveProfile,
   type Cart,
@@ -21,6 +18,8 @@ import {
   type ShopOrder,
 } from './api'
 import { Conversation } from './Conversation'
+import { DELIVERIES, direction, label, language, product as productName, t } from './language'
+import { LanguageButton } from './LanguageButton'
 
 const PICTURES: [RegExp, string][] = [
   [/KETTLE-PRO/, '♨️'],
@@ -29,36 +28,25 @@ const PICTURES: [RegExp, string][] = [
   [/SPEAKER/, '🔊'],
 ]
 
-const DELIVERY: Record<string, string> = {
-  PENDING: 'بنجهّزه',
-  IN_TRANSIT: 'في الطريق',
-  DELIVERED: 'وصل',
-  LOST: 'بندوّر عليه',
-}
-
-const ARABIC_NAMES: Record<string, string> = {
-  'Electric kettle (pro)': 'غلاية كهربا برو',
-  'Electric kettle': 'غلاية كهربا',
-  'Desk lamp': 'لمبة مكتب',
-  'Bluetooth speaker': 'سماعة بلوتوث',
-}
-const arabicName = (description: string) => ARABIC_NAMES[description] ?? description
-
 const DELIVERY_FEE_MINOR = 5000
 const MOST_OF_ONE = 5 // the API's limit for one product
 
-const price = (minor: number) => `${(minor / 100).toLocaleString('en-US')} جنيه`
+const price = (minor: number) => `${(minor / 100).toLocaleString('en-US')} ${t('EGP', 'جنيه')}`
 
 function complaintStatus(complaint: MyComplaint): string {
   if (complaint.closed) {
     const last = complaint.messages.filter((m) => m.sender === 'staff').at(-1)
-    return last ? `اتقفلت: ${last.text}` : 'اتقفلت'
+    const closed = t('closed', 'اتقفلت')
+    return last ? `${closed}: ${last.text}` : closed
   }
   if (complaint.state === 'ESCALATED')
-    return complaint.with_staff ? 'موظف بيتابعها دلوقتي' : 'مستنية موظف يستلمها'
-  if (complaint.state === 'AWAITING_AGREEMENT') return 'مستنيين اختيارك للحل'
-  if (complaint.state === 'RESOLVED') return 'اتحلّت'
-  return 'بنراجعها'
+    return complaint.with_staff
+      ? t('a staff member is on it now', 'موظف بيتابعها دلوقتي')
+      : t('waiting for a staff member', 'مستنية موظف يستلمها')
+  if (complaint.state === 'AWAITING_AGREEMENT') 
+    return t('waiting for you to pick a solution', 'مستنيين اختيارك للحل')
+  if (complaint.state === 'RESOLVED') return t('solved', 'اتحلّت')
+  return t('being reviewed', 'بنراجعها')
 }
 
 function Stepper({
@@ -74,14 +62,14 @@ function Stepper({
     <span className="stepper">
       <button
         type="button"
-        aria-label={`زوّد ${name}`}
+        aria-label={`${t('One more', 'زوّد')} ${name}`}
         disabled={count >= MOST_OF_ONE}
         onClick={() => onChange(count + 1)}
       >
         +
       </button>
       <b>{count}</b>
-      <button type="button" aria-label={`قلّل ${name}`} onClick={() => onChange(count - 1)}>
+      <button type="button" aria-label={`${t('One less', 'قلّل')} ${name}`} onClick={() => onChange(count - 1)}>
         −
       </button>
     </span>
@@ -91,11 +79,7 @@ function Stepper({
 /** The customer's page: products, their orders, and a round button that opens the assistant. */
 export function Store() {
   const [profile, setProfile] = useState<Profile | null>(loadProfile)
-  const [accounts, setAccounts] = useState<Profile[]>(() => {
-    const current = loadProfile()
-    return current ? rememberAccount(current) : loadAccounts()
-  })
-  const [name, setName] = useState('')
+  const [entering, setEntering] = useState(false)
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<Cart>(loadCart)
   const [cartOpen, setCartOpen] = useState(false)
@@ -108,7 +92,7 @@ export function Store() {
   useEffect(() => {
     void catalog()
       .then(setProducts)
-      .catch(() => setNote({ good: false, text: 'المتجر مش متاح دلوقتي. جرّب بعد شوية.' }))
+      .catch(() => setNote({ good: false, text: t('The store is not available now. Try again soon.', 'المتجر مش متاح دلوقتي. جرّب بعد شوية.') }))
   }, [])
 
   useEffect(() => {
@@ -120,10 +104,9 @@ export function Store() {
         .catch((error: Error) => {
           // The shop's data was reset: the saved account no longer exists.
           if (!alive || error.message !== 'Customer not found.') return
-          setAccounts(forgetAccount(profile))
           saveProfile(null)
           setProfile(null)
-          setNote({ good: false, text: 'الحساب ده ما بقاش موجود. اعمل حساب جديد.' })
+          setNote({ good: false, text: t('This account no longer exists. Create a new one.', 'الحساب ده ما بقاش موجود. اعمل حساب جديد.') })
         })
       void myComplaints()
         .then((list) => alive && setComplaints(list))
@@ -139,23 +122,11 @@ export function Store() {
 
   function enter(account: Profile) {
     saveProfile(account)
-    setAccounts(rememberAccount(account))
     setOrders([])
     setComplaints([])
     setProfile(account)
-    setName('')
+    setEntering(false)
     setNote(null)
-  }
-
-  async function join() {
-    // The same name in this browser is the same person coming back, not a new customer.
-    const typed = name.trim().toLowerCase()
-    const known = accounts.find((account) => account.name.trim().toLowerCase() === typed)
-    try {
-      enter(known ?? (await newCustomer(name.trim())))
-    } catch {
-      setNote({ good: false, text: 'ما قدرناش نسجّلك. جرّب تاني.' })
-    }
   }
 
   function leave() {
@@ -165,6 +136,8 @@ export function Store() {
     setComplaints([])
     setNote(null)
     setHelping(false)
+    changeCart({}) // the next person here starts with their own cart
+    setCartOpen(false)
   }
 
   const picked = products.filter((product) => cart[product.sku] > 0)
@@ -184,7 +157,8 @@ export function Store() {
 
   async function order() {
     if (!profile) {
-      setNote({ good: false, text: 'اكتب اسمك فوق الأول عشان نسجّل الأوردر ليك.' })
+      setEntering(true)
+      setNote({ good: false, text: t('Sign in first, so the order is yours.', 'سجّل دخول الأول عشان نسجّل الأوردر ليك.') })
       return
     }
     setOrdering(true)
@@ -194,81 +168,62 @@ export function Store() {
       setOrders((all) => [made, ...all])
       changeCart({})
       setCartOpen(false)
-      setNote({ good: true, text: `طلبك اتسجّل. رقم الأوردر ${made.order_number}` })
+      setNote({ good: true, text: `${t('Your order is placed. Order number', 'طلبك اتسجّل. رقم الأوردر')} ${made.order_number}` })
     } catch (error) {
       const few = (error as Error).message.includes('quantity of 2')
       setNote({
         good: false,
-        text: few ? 'الأوردر لازم يكون فيه قطعتين أو أكتر.' : 'الأوردر ما اتسجّلش. جرّب تاني.',
+        text: few
+          ? t('The order needs two pieces or more.', 'الأوردر لازم يكون فيه قطعتين أو أكتر.')
+          : t('The order was not placed. Try again.', 'الأوردر ما اتسجّلش. جرّب تاني.'),
       })
     }
     setOrdering(false)
   }
 
   return (
-    <div className="store" dir="rtl" lang="ar">
+    <div className="store" dir={direction()} lang={language()}>
       <header className="store__bar">
-        <strong className="store__brand">🛍️ متجر ResolveFlow</strong>
+        <strong className="store__brand">🛍️ {t('ResolveFlow Store', 'متجر ResolveFlow')}</strong>
         <button type="button" className="cart-button" aria-expanded={cartOpen} onClick={() => setCartOpen((open) => !open)}>
-          🛒 السلة {pieces > 0 && <span>{pieces}</span>}
+          🛒 {t('Cart', 'السلة')} {pieces > 0 && <span>{pieces}</span>}
         </button>
         {profile ? (
           <span className="store__who">
-            أهلاً يا {profile.name}
+            {t('Hello', 'أهلاً يا')} <bdi>{profile.name}</bdi>
             <button type="button" className="store__link" onClick={leave}>
-              خروج
+              {t('Sign out', 'خروج')}
             </button>
           </span>
         ) : (
-          <form
-            className="store__who"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void join()
-            }}
-          >
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="اسمك"
-              aria-label="اسمك"
-              maxLength={60}
-            />
-            <button type="submit" disabled={!name.trim()}>
-              ابدأ
-            </button>
-          </form>
+          <button type="button" aria-expanded={entering} onClick={() => setEntering((open) => !open)}>
+            👤 {t('Sign in', 'تسجيل الدخول')}
+          </button>
         )}
+        <LanguageButton />
       </header>
       <main className="store__main">
-        {!profile && accounts.length > 0 && (
-          <section className="accounts" aria-label="حساباتك">
-            <b>ارجع لحسابك:</b>
-            {accounts.map((account) => (
-              <button key={account.customer_ref} type="button" onClick={() => enter(account)}>
-                👤 {account.name}
-              </button>
-            ))}
-          </section>
-        )}
+        {!profile && entering && <AccountForm onDone={enter} />}
         {note && (
           <p className={note.good ? 'store__note' : 'store__note store__note--bad'} role="status">
             {note.text}
           </p>
         )}
         {cartOpen && (
-          <section className="cart" aria-label="السلة">
-            <h1>السلة</h1>
+          <section className="cart" aria-label={t('Cart', 'السلة')}>
+            <h1>{t('Cart', 'السلة')}</h1>
             {picked.length === 0 ? (
-              <p className="store__empty">السلة فاضية. ضيف اللي يعجبك من المنتجات.</p>
+              <p className="store__empty">
+                {t('The cart is empty. Add what you like.', 'السلة فاضية. ضيف اللي يعجبك من المنتجات.')}
+              </p>
             ) : (
               <>
                 <ul>
                   {picked.map((product) => (
                     <li key={product.sku}>
-                      <span>{arabicName(product.description)}</span>
+                      <span>{productName(product.description)}</span>
                       <Stepper
-                        name={`${product.description} في السلة`}
+                        name={`${product.description} ${t('in the cart', 'في السلة')}`}
                         count={cart[product.sku]}
                         onChange={(count) => setCount(product.sku, count)}
                       />
@@ -277,19 +232,19 @@ export function Store() {
                   ))}
                 </ul>
                 <p>
-                  <span>التوصيل</span> {price(DELIVERY_FEE_MINOR)}
+                  <span>{t('Delivery', 'التوصيل')}</span> {price(DELIVERY_FEE_MINOR)}
                 </p>
                 <p className="cart__total">
-                  <span>الإجمالي</span> {price(goods + DELIVERY_FEE_MINOR)}
+                  <span>{t('Total', 'الإجمالي')}</span> {price(goods + DELIVERY_FEE_MINOR)}
                 </p>
                 <button type="button" disabled={ordering} onClick={() => void order()}>
-                  أكّد الأوردر
+                  {t('Place the order', 'أكّد الأوردر')}
                 </button>
               </>
             )}
           </section>
         )}
-        <h1>منتجاتنا</h1>
+        <h1>{t('Our products', 'منتجاتنا')}</h1>
         <ul className="store__grid">
           {products.map((product) => {
             const picture = PICTURES.find(([match]) => match.test(product.sku))
@@ -298,8 +253,8 @@ export function Store() {
                 <span className="product__picture" aria-hidden="true">
                   {picture?.[1] ?? '📦'}
                 </span>
-                <h2>{arabicName(product.description)}</h2>
-                <small>{product.description}</small>
+                <h2>{productName(product.description)}</h2>
+                {language() === 'ar' && <small>{product.description}</small>}
                 <b>{price(product.unit_price_minor)}</b>
                 <div className="product__buy">
                   {cart[product.sku] > 0 ? (
@@ -311,10 +266,10 @@ export function Store() {
                   ) : (
                     <button
                       type="button"
-                      aria-label={`ضيف ${product.description}`}
+                      aria-label={`${t('Add', 'ضيف')} ${product.description}`}
                       onClick={() => setCount(product.sku, 1)}
                     >
-                      ضيف للسلة
+                      {t('Add to cart', 'ضيف للسلة')}
                     </button>
                   )}
                 </div>
@@ -324,22 +279,22 @@ export function Store() {
         </ul>
         {profile && (
           <>
-            <h1>أوردراتي</h1>
-            {orders.length === 0 && <p className="store__empty">لسه ما طلبتش حاجة.</p>}
+            <h1>{t('My orders', 'أوردراتي')}</h1>
+            {orders.length === 0 && <p className="store__empty">{t('You have not ordered anything yet.', 'لسه ما طلبتش حاجة.')}</p>}
             <ul className="store__orders">
               {orders.map((o) => (
                 <li key={o.order_number}>
                   <div>
                     <b dir="ltr">{o.order_number}</b>
-                    <span>{o.lines.map((l) => `${arabicName(l.description)} ×${l.quantity}`).join('، ')}</span>
+                    <span>{o.lines.map((l) => `${productName(l.description)} ×${l.quantity}`).join(t(', ', '، '))}</span>
                   </div>
-                  <span className="store__tag">{DELIVERY[o.delivery] ?? o.delivery}</span>
+                  <span className="store__tag">{label(DELIVERIES, o.delivery)}</span>
                   <b>{price(o.total_minor)}</b>
                   {complaints
                     .filter((c) => c.order_number === o.order_number)
                     .map((c) => (
                       <p key={c.case_id} className="store__complaint">
-                        الشكوى: {complaintStatus(c)}
+                        {t('Complaint', 'الشكوى')}: {complaintStatus(c)}
                       </p>
                     ))}
                 </li>
@@ -349,13 +304,13 @@ export function Store() {
         )}
       </main>
       {/* Stays mounted while hidden, so closing the panel does not end a call or lose the chat. */}
-      <aside className={helping ? 'help console' : 'help console hidden'} aria-label="المساعدة">
+      <aside className={helping ? 'help console' : 'help console hidden'} aria-label={t('Help', 'المساعدة')}>
         <div className="help__head">
           <div>
-            <b>مصطفى، المساعد الذكي</b>
-            <small>اتصل أو اكتب، وأنا أساعدك في أي مشكلة</small>
+            <b>{t('Mostafa, the AI assistant', 'مصطفى، المساعد الذكي')}</b>
+            <small>{t('Call or write, and I will help with any problem', 'اتصل أو اكتب، وأنا أساعدك في أي مشكلة')}</small>
           </div>
-          <button type="button" aria-label="اقفل المساعدة" onClick={() => setHelping(false)}>
+          <button type="button" aria-label={t('Close help', 'اقفل المساعدة')} onClick={() => setHelping(false)}>
             ✕
           </button>
         </div>
@@ -364,7 +319,7 @@ export function Store() {
       <button
         type="button"
         className="help-button"
-        aria-label="محتاج مساعدة؟"
+        aria-label={t('Need help?', 'محتاج مساعدة؟')}
         aria-expanded={helping}
         onClick={() => setHelping((open) => !open)}
       >

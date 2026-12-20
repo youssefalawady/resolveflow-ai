@@ -4,12 +4,24 @@ Fixed text, not model output: the steps staff follow must not change from one ca
 The guide is advice. It grants nothing and moves no money or stock.
 """
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
+
+from resolveflow_api.domain.staff_guide_ar import ARABIC
 
 
 class Guide(BaseModel):
     problem: str
     steps: list[str]
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def problem_ar(self) -> str:
+        return ARABIC[self.problem]
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def steps_ar(self) -> list[str]:
+        return [ARABIC[step] for step in self.steps]
 
 
 TELL = "Tell the customer the outcome in plain words, then close the case."

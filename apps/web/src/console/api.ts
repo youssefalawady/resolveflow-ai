@@ -1,20 +1,17 @@
 // Calls to the ResolveFlow API through the dev server's /api proxy.
 // The demo customer and staff id are development identities: the API only accepts them there.
 
+import { language, t } from './language'
+
 export const DEMO_CUSTOMER = 'CUST-DEMO-VOICE'
 export const STAFF_ID = 'demo-staff'
 
 export type Profile = { customer_ref: string; name: string }
 
-const PROFILE_KEY = 'resolveflow.profile'
+const PROFILE_KEY = 'resolveflow.account'
 
 export function loadProfile(): Profile | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null
-    return saved?.customer_ref ? saved : null
-  } catch {
-    return null
-  }
+  return readProfiles(PROFILE_KEY)[0] ?? null
 }
 
 export function saveProfile(profile: Profile | null): void {
@@ -22,29 +19,22 @@ export function saveProfile(profile: Profile | null): void {
   else localStorage.removeItem(PROFILE_KEY)
 }
 
-const ACCOUNTS_KEY = 'resolveflow.accounts'
+// Where this browser kept its customers before accounts had passwords.
+const OLD_KEYS = ['resolveflow.profile', 'resolveflow.accounts']
 
-/** The accounts used in this browser, latest first, to come back to with their orders. */
-export function loadAccounts(): Profile[] {
+/** The customer of this name from before passwords: a new account keeps their orders. */
+function oldCustomer(name: string): string | undefined {
+  const plain = (text: string) => text.trim().toLowerCase()
+  return OLD_KEYS.flatMap(readProfiles).find((old) => plain(old.name) === plain(name))?.customer_ref
+}
+
+function readProfiles(key: string): Profile[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) ?? '[]') as Profile[] | null
-    return Array.isArray(saved) ? saved.filter((account) => account?.customer_ref) : []
+    const saved = JSON.parse(localStorage.getItem(key) ?? '[]') as Profile | Profile[] | null
+    return [saved ?? []].flat().filter((profile) => profile.customer_ref && profile.name)
   } catch {
     return []
   }
-}
-
-export function rememberAccount(profile: Profile): Profile[] {
-  const others = loadAccounts().filter((a) => a.customer_ref !== profile.customer_ref)
-  const accounts = [profile, ...others].slice(0, 10)
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts))
-  return accounts
-}
-
-export function forgetAccount(profile: Profile): Profile[] {
-  const accounts = loadAccounts().filter((a) => a.customer_ref !== profile.customer_ref)
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts))
-  return accounts
 }
 
 // Each tester is their own demo customer; the shared one is the fallback.
@@ -174,7 +164,7 @@ export type CaseDetail = {
   reconciliation: { escalate?: boolean; reason?: string | null; notes?: string[] } | null
   claim: Claim
   timeline: TimelineEntry[]
-  guide?: { problem: string; steps: string[] } | null
+  guide?: { problem: string; problem_ar: string; steps: string[]; steps_ar: string[] } | null
   messages?: DeskMessage[]
 }
 
@@ -198,6 +188,7 @@ export type QueueItem = {
   customer: string
   reason: string | null
   problem: string
+  problem_ar: string
   priority: string
   escalated_at: string | null
   claim: Claim
@@ -252,7 +243,7 @@ export async function converse(
 
 /** Answer a web call: the assistant's greeting and the state for the first turn. */
 export async function startCall(): Promise<DialogReply> {
-  return readJson<DialogReply>(await fetch('/api/calls/start', { method: 'POST' }))
+  return readJson<DialogReply>(await fetch(`/api/calls/start?language=${language()}`, { method: 'POST' }))
 }
 
 /** One thing the caller said on a call; the call carries who the caller is. */
@@ -380,17 +371,22 @@ export const saveScenario = (scenario: string) => localStorage.setItem(SCENARIO_
 
 export function money(minor: number, currency: string): string {
   const amount = (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })
-  return currency === 'EGP' ? `${amount} EGP` : `${amount} ${currency}`
+  return `${amount} ${currency === 'EGP' ? t('EGP', 'جنيه') : currency}`
 }
 
-export async function newCustomer(name: string): Promise<Profile> {
-  const response = await fetch('/api/demo/customers', {
+async function account(path: string, body: Record<string, unknown>): Promise<Profile> {
+  const response = await fetch(`/api/demo/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(body),
   })
   return readJson<Profile>(response)
 }
+
+export const signIn = (name: string, password: string) => account('login', { name, password })
+
+export const createAccount = (name: string, password: string) =>
+  account('accounts', { name, password, language: language(), claim: oldCustomer(name) })
 
 export async function catalog(): Promise<Product[]> {
   return readJson<Product[]>(await fetch('/api/demo/catalog'))

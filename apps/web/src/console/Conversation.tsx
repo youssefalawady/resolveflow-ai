@@ -11,12 +11,16 @@ import {
   type DialogReply,
   type DialogState,
 } from './api'
+import { t, type Text } from './language'
 import { openListener, ring, type Listener } from './call'
 import { record, type Recording } from './recorder'
 
 type Line = { who: 'customer' | 'agent' | 'staff' | 'error' | 'activity'; text: string }
 
-const GREETING = 'أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.\nHi! Tell me what went wrong with your order.'
+const greeting = () =>
+  t('Hi! Tell me what went wrong with your order.', 'أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.')
+/** The opening line has no text of its own, so it follows the page's language. */
+const OPENING: Line = { who: 'agent', text: '' }
 
 /** Longest a spoken reply may hold the call when its audio never reports an end. */
 const MAX_REPLY_MS = 45_000
@@ -31,12 +35,12 @@ function within<T>(ms: number, step: string, work: Promise<T>): Promise<T> {
 
 type CallState = 'off' | 'ringing' | 'speaking' | 'listening' | 'thinking'
 
-const CALL_STATUS: Record<CallState, string> = {
-  off: '',
-  ringing: '📞 بيرن...',
-  speaking: '🗣️ مصطفى بيتكلم',
-  listening: '👂 بسمعك... اتكلم براحتك',
-  thinking: '💭 بيفكّر...',
+const CALL_STATUS: Record<CallState, Text> = {
+  off: ['', ''],
+  ringing: ['📞 Ringing...', '📞 بيرن...'],
+  speaking: ['🗣️ Mostafa is speaking', '🗣️ مصطفى بيتكلم'],
+  listening: ['👂 Listening... take your time', '👂 بسمعك... اتكلم براحتك'],
+  thinking: ['💭 Thinking...', '💭 بيفكّر...'],
 }
 
 function clock(ms: number): string {
@@ -52,7 +56,7 @@ const DESK_POLL_MS = 1500
  * agents, the policy and the reasons are on the staff page.
  */
 export function Conversation() {
-  const [lines, setLines] = useState<Line[]>([{ who: 'agent', text: GREETING }])
+  const [lines, setLines] = useState<Line[]>([OPENING])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [voiceOn, setVoiceOn] = useState(true)
@@ -121,7 +125,7 @@ export function Conversation() {
           }
         }
         if (alive && status.closed) {
-          setLines((all) => [...all, { who: 'activity', text: 'الشكوى اتقفلت.' }])
+          setLines((all) => [...all, { who: 'activity', text: t('The complaint is closed.', 'الشكوى اتقفلت.') }])
           follow(null)
           if (inCall.current) hangUp()
         }
@@ -140,6 +144,20 @@ export function Conversation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deskCase])
 
+  // Signing out, or in as somebody else, ends the call and the recording of the one before.
+  useEffect(
+    () => () => {
+      callId.current += 1
+      inCall.current = false
+      listener.current?.close()
+      listener.current = null
+      void recording.current?.stop()
+      player.current?.pause()
+      stopSound.current?.()
+    },
+    [],
+  )
+
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ behavior: 'smooth' })
   }, [lines, busy])
@@ -154,7 +172,7 @@ export function Conversation() {
     if (soundTrouble.current) return
     soundTrouble.current = true
     console.warn(`Reply not played: ${reason}`)
-    setLines((all) => [...all, { who: 'error', text: 'الصوت مش شغّال في المتصفح ده، بس تقدر تقرا الرد هنا.' }])
+    setLines((all) => [...all, { who: 'error', text: t('Sound does not work in this browser, but you can read the reply here.', 'الصوت مش شغّال في المتصفح ده، بس تقدر تقرا الرد هنا.') }])
   }
 
   async function playThrough(context: AudioContext, sound: Blob) {
@@ -254,11 +272,11 @@ export function Conversation() {
       setBusy(null)
       await sayToStaff(person.caseId, text, person.caller).catch((error: Error) => {
         console.warn(`Message to staff failed: ${error.message}`)
-        setLines((all) => [...all, { who: 'error', text: 'رسالتك ما وصلتش. جرّب تاني.' }])
+        setLines((all) => [...all, { who: 'error', text: t('Your message was not delivered. Try again.', 'رسالتك ما وصلتش. جرّب تاني.') }])
       })
       return null
     }
-    setBusy('بيفكّر...')
+    setBusy(t('Thinking...', 'بيفكّر...'))
     const current = stateNow.current
     // A call (and what follows it) runs as the caller it identified, not the page's profile.
     const onCall = current !== null && (current.stage === 'identify' || Boolean(current.caller))
@@ -281,7 +299,7 @@ export function Conversation() {
       console.warn(`Turn failed: ${(error as Error).message}`)
       setLines((all) => [
         ...all,
-        { who: 'error', text: 'معلش، حصلت مشكلة وإحنا بنكمّل. جرّب تاني، أو قول «موظف».' },
+        { who: 'error', text: t('Sorry, something went wrong. Try again, or say “staff”.', 'معلش، حصلت مشكلة وإحنا بنكمّل. جرّب تاني، أو قول «موظف».') },
       ])
       setBusy(null)
       return null
@@ -316,7 +334,7 @@ export function Conversation() {
     setBusy(null)
     if (!open) return
     open.close()
-    setLines((all) => [...all, { who: 'activity', text: '📴 المكالمة خلصت' }])
+    setLines((all) => [...all, { who: 'activity', text: t('📴 Call ended', '📴 المكالمة خلصت') }])
   }
 
   /** Ring the assistant: it answers, checks who is calling, then handles the complaint. */
@@ -327,7 +345,7 @@ export function Conversation() {
     try {
       opened = await openListener()
     } catch {
-      setLines((all) => [...all, { who: 'error', text: 'المايك مش متاح في المتصفح ده.' }])
+      setLines((all) => [...all, { who: 'error', text: t('The microphone is not available in this browser.', 'المايك مش متاح في المتصفح ده.') }])
       return
     }
     opened.pause()
@@ -337,7 +355,7 @@ export function Conversation() {
     inCall.current = true
     follow(null)
     stateNow.current = null
-    setLines([{ who: 'activity', text: '📞 بتتصل بمصطفى، المساعد الذكي...' }])
+    setLines([{ who: 'activity', text: t('📞 Calling Mostafa, the AI assistant...', '📞 بتتصل بمصطفى، المساعد الذكي...') }])
     setCallStarted(Date.now())
     setCall('ringing')
     await ring()
@@ -358,7 +376,7 @@ export function Conversation() {
         if (!wav || !live()) break
         opened.pause()
         setCall('thinking')
-        setBusy('بيسمع...')
+        setBusy(t('Listening...', 'بيسمع...'))
         const heard = await hear(wav).catch(() => null)
         if (!live()) break
         if (!heard || !heard.text.trim()) {
@@ -376,7 +394,7 @@ export function Conversation() {
     } catch (error) {
       if (!live()) return
       console.warn(`Call failed: ${(error as Error).message}`)
-      setLines((all) => [...all, { who: 'error', text: 'المكالمة اتقطعت. جرّب تتصل تاني.' }])
+      setLines((all) => [...all, { who: 'error', text: t('The call dropped. Try calling again.', 'المكالمة اتقطعت. جرّب تتصل تاني.') }])
     }
     hangUp()
   }
@@ -385,13 +403,13 @@ export function Conversation() {
     if (recording.current) {
       const wav = await recording.current.stop()
       recording.current = null
-      setBusy('بيسمع...')
+      setBusy(t('Listening...', 'بيسمع...'))
       try {
         const heard = await hear(wav)
         await send(heard.text, heard.alternatives)
       } catch (error) {
         console.warn(`Recording not understood: ${(error as Error).message}`)
-        setLines((all) => [...all, { who: 'error', text: 'ما سمعتش كويس. جرّب تاني.' }])
+        setLines((all) => [...all, { who: 'error', text: t('I did not hear that well. Try again.', 'ما سمعتش كويس. جرّب تاني.') }])
         setBusy(null)
       }
       return
@@ -399,9 +417,9 @@ export function Conversation() {
     silence()
     try {
       recording.current = await record()
-      setBusy('🔴 بيسجّل... اضغط تاني لما تخلص')
+      setBusy(t('🔴 Recording... press again when you finish', '🔴 بيسجّل... اضغط تاني لما تخلص'))
     } catch {
-      setLines((all) => [...all, { who: 'error', text: 'المايك مش متاح في المتصفح ده.' }])
+      setLines((all) => [...all, { who: 'error', text: t('The microphone is not available in this browser.', 'المايك مش متاح في المتصفح ده.') }])
     }
   }
 
@@ -409,8 +427,8 @@ export function Conversation() {
     hangUp()
     follow(null)
     stateNow.current = null
-    setLines([{ who: 'agent', text: GREETING }])
-    say('أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.')
+    setLines([OPENING])
+    say(greeting())
   }
 
   const listening = recording.current !== null
@@ -419,22 +437,22 @@ export function Conversation() {
       <header className="panel__head">
         {call === 'off' ? (
           <button type="button" className="call-button" onClick={() => void startTheCall()}>
-            📞 اتصل بمصطفى
+            📞 {t('Call Mostafa', 'اتصل بمصطفى')}
           </button>
         ) : (
           <button type="button" className="call-button call-button--end" onClick={hangUp}>
-            📴 إنهاء المكالمة
+            📴 {t('End the call', 'إنهاء المكالمة')}
           </button>
         )}
         <label className="toggle">
           <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
-          صوت
+          {t('Sound', 'صوت')}
         </label>
       </header>
       {call !== 'off' && (
         <div className={`callbar callbar--${call}`} role="status">
           <span className="callbar__dot" />
-          <strong>{CALL_STATUS[call]}</strong>
+          <strong>{t(...CALL_STATUS[call])}</strong>
           <span className="callbar__meter">
             <span style={{ width: `${Math.round((call === 'listening' ? level : 0) * 100)}%` }} />
           </span>
@@ -444,8 +462,8 @@ export function Conversation() {
       <div className="chat" dir="auto">
         {lines.map((line, index) => (
           <div key={index} className={`bubble bubble--${line.who}`} dir="auto">
-            <p>{line.text}</p>
-            {line.who === 'staff' && <small>موظف خدمة العملاء</small>}
+            <p>{line.text || greeting()}</p>
+            {line.who === 'staff' && <small>{t('Customer service', 'موظف خدمة العملاء')}</small>}
           </div>
         ))}
         {busy && <div className="typing">{busy}</div>}
@@ -466,21 +484,21 @@ export function Conversation() {
           onClick={() => void toggleMic()}
           disabled={busy !== null && !listening}
         >
-          {listening ? '⏹ خلصت' : '🎤 اتكلم'}
+          {listening ? t('⏹ Done', '⏹ خلصت') : t('🎤 Speak', '🎤 اتكلم')}
         </button>
         <input
           dir="auto"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="أو اكتب هنا..."
+          placeholder={t('Or write here...', 'أو اكتب هنا...')}
           disabled={busy !== null}
           aria-label="Message"
         />
         <button type="submit" disabled={busy !== null || !draft.trim()}>
-          إرسال
+          {t('Send', 'إرسال')}
         </button>
         <button type="button" className="ghost" onClick={restart}>
-          جديدة
+          {t('New chat', 'جديدة')}
         </button>
       </form>
     </section>

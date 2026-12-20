@@ -1,11 +1,12 @@
 import { useState } from 'react'
 
 import { staffAction, STAFF_ID, type CaseDetail } from './api'
+import { label, language, t, type Text } from './language'
 
-const OUTCOMES: Record<string, string> = {
-  resolved_by_staff: 'Solved by staff',
-  customer_contacted: 'Customer contacted',
-  no_action_needed: 'No action needed',
+const OUTCOMES: Record<string, Text> = {
+  resolved_by_staff: ['Solved by staff', 'الموظف حلّها'],
+  customer_contacted: ['Customer contacted', 'تم التواصل مع العميل'],
+  no_action_needed: ['No action needed', 'مش محتاجة إجراء'],
 }
 
 /** A problem the assistant could not settle: what it is, how to solve it, and the customer. */
@@ -32,26 +33,26 @@ export function StaffDesk({ detail, onDone }: { detail: CaseDetail; onDone: () =
       .catch((e: Error) => setError(e.message))
 
   return (
-    <section className="card desk" aria-label="Staff desk">
+    <section className="card desk" aria-label={t('Staff desk', 'مكتب الموظف')}>
       <h3>
-        🙋 Needs a person <small>{detail.reason}</small>
+        🙋 {t('Needs a person', 'محتاجة موظف')} <small>{detail.reason}</small>
       </h3>
       {guide && (
         <>
           <p>
-            <b>{guide.problem}</b>
+            <b>{t(guide.problem, guide.problem_ar)}</b>
           </p>
-          <p className="eyebrow">How to solve it</p>
+          <p className="eyebrow">{t('How to solve it', 'تحلّها إزاي')}</p>
           <ol className="steps">
-            {guide.steps.map((step) => (
+            {(language() === 'ar' ? guide.steps_ar : guide.steps).map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
         </>
       )}
-      {detail.handoff_note && <p className="handoff">{detail.handoff_note}</p>}
+      {detail.handoff_note && <p className="handoff" dir="auto">{detail.handoff_note}</p>}
       {messages.length > 0 && (
-        <div className="desk__chat" aria-label="Messages with the customer">
+        <div className="desk__chat" aria-label={t('Messages with the customer', 'الرسايل مع العميل')}>
           {messages.map((m) => (
             <div
               key={m.sequence}
@@ -59,21 +60,23 @@ export function StaffDesk({ detail, onDone }: { detail: CaseDetail; onDone: () =
               dir="auto"
             >
               <p>{m.text}</p>
-              <small>{m.sender === 'staff' ? 'Staff' : 'Customer'}</small>
+              <small>{m.sender === 'staff' ? t('Staff', 'الموظف') : t('Customer', 'العميل')}</small>
             </div>
           ))}
         </div>
       )}
       {claim.closed_by && (
         <p className="good">
-          Closed by {claim.closed_by}: {OUTCOMES[claim.resolution ?? ''] ?? claim.resolution}
+          {t('Closed by', 'قفلها')} {claim.closed_by}: {label(OUTCOMES, claim.resolution)}
         </p>
       )}
       {!claim.closed_by && claim.claimed_by !== STAFF_ID && (
         <div className="row">
-          <button onClick={() => void run('claim')}>Take this case</button>
+          <button onClick={() => void run('claim')}>{t('Take this case', 'استلم الشكوى')}</button>
           <p className="muted">
-            {claim.claimed_by ? `${claim.claimed_by} has it.` : 'Nobody has it yet.'}
+            {claim.claimed_by
+              ? t(`${claim.claimed_by} has it.`, `مع ${claim.claimed_by}.`)
+              : t('Nobody has it yet.', 'لسه محدش استلمها.')}
           </p>
         </div>
       )}
@@ -90,19 +93,19 @@ export function StaffDesk({ detail, onDone }: { detail: CaseDetail; onDone: () =
               dir="auto"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write to the customer. On a call, they hear it."
-              aria-label="Message to the customer"
+              placeholder={t('Write to the customer. On a call, they hear it.', 'اكتب للعميل. لو في مكالمة هيسمعها.')}
+              aria-label={t('Message to the customer', 'رسالة للعميل')}
             />
             <button type="submit" disabled={!message.trim()}>
-              Send
+              {t('Send', 'إرسال')}
             </button>
           </form>
-          <p className="eyebrow">Finish</p>
+          <p className="eyebrow">{t('Finish', 'إنهاء')}</p>
           <div className="row">
-            <select value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label="Outcome">
-              {Object.entries(OUTCOMES).map(([value, label]) => (
+            <select value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label={t('Outcome', 'النتيجة')}>
+              {Object.entries(OUTCOMES).map(([value, name]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(...name)}
                 </option>
               ))}
             </select>
@@ -110,15 +113,15 @@ export function StaffDesk({ detail, onDone }: { detail: CaseDetail; onDone: () =
               dir="auto"
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              placeholder="Final answer the customer sees"
-              aria-label="Final answer"
+              placeholder={t('Final answer the customer sees', 'الرد النهائي اللي العميل هيشوفه')}
+              aria-label={t('Final answer', 'الرد النهائي')}
             />
             <input
               dir="auto"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Internal note (required)"
-              aria-label="Staff note"
+              placeholder={t('Internal note (required)', 'ملاحظة داخلية (لازم)')}
+              aria-label={t('Staff note', 'ملاحظة الموظف')}
             />
           </div>
           <div className="row">
@@ -132,18 +135,21 @@ export function StaffDesk({ detail, onDone }: { detail: CaseDetail; onDone: () =
                 })
               }
             >
-              Close case
+              {t('Close case', 'اقفل الشكوى')}
             </button>
             <button
               className="ghost"
               disabled={!note.trim()}
               onClick={() => void run('release', { note: note.trim() }, () => setNote(''))}
             >
-              Give it back
+              {t('Give it back', 'رجّعها للقايمة')}
             </button>
           </div>
           <p className="muted small">
-            Closing records the outcome and tells the customer. It does not move money or stock.
+            {t(
+              'Closing records the outcome and tells the customer. It does not move money or stock.',
+              'القفل بيسجّل النتيجة ويبلّغ العميل. مش بيحرّك فلوس ولا مخزون.',
+            )}
           </p>
         </>
       )}

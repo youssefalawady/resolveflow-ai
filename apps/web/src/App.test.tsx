@@ -63,7 +63,7 @@ function route(url: string, init?: RequestInit): Response {
   if (url === '/api/desk/cases') return json([])
   if (url === '/api/demo/catalog') return json([{ sku: 'SKU-LAMP', description: 'Desk lamp', unit_price_minor: 60000, available: 4 }, { sku: 'SKU-SPEAKER', description: 'Bluetooth speaker', unit_price_minor: 150000, available: 5 }])
   if (url === '/api/demo/scenarios') return json({ damaged: 'Delivered damaged', late: 'Late' })
-  if (url === '/api/demo/customers') return json({ customer_ref: 'WEB-ABC', name: 'Mona' }, 201)
+  if (url === '/api/demo/login') return json({ customer_ref: 'WEB-ABC', name: 'Mona' })
   if (url === '/api/demo/orders' && init?.method === 'POST') {
     return json({ order_number: 'ORD-55555', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [{ description: 'Desk lamp', quantity: 1, delivered_quantity: 1, unit_price_minor: 60000 }] }, 201)
   }
@@ -95,6 +95,15 @@ function serve(answer: (url: string, init?: RequestInit) => Response | Promise<R
   })
 }
 
+const PASSWORD = 'test-password'
+
+function enter(name: string, password: string) {
+  fireEvent.click(screen.getByRole('button', { name: '👤 تسجيل الدخول' }))
+  fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: name } })
+  fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: password } })
+  fireEvent.click(screen.getByRole('button', { name: 'دخول' }))
+}
+
 function openHelp() {
   fireEvent.click(screen.getByRole('button', { name: 'محتاج مساعدة؟' }))
 }
@@ -109,9 +118,8 @@ describe('Store', () => {
     })
     localStorage.setItem('resolveflow.scenario', 'late')
     render(<App />)
-    fireEvent.change(screen.getByLabelText('اسمك'), { target: { value: 'Mona' } })
-    fireEvent.click(screen.getByRole('button', { name: 'ابدأ' }))
-    expect(await screen.findByText(/أهلاً يا Mona/)).toBeVisible()
+    enter('Mona', PASSWORD)
+    expect(await screen.findByText('Mona')).toBeVisible()
     fireEvent.click(await screen.findByRole('button', { name: 'ضيف Desk lamp' }))
     fireEvent.click(screen.getByRole('button', { name: 'زوّد Desk lamp' }))
     fireEvent.click(screen.getByRole('button', { name: 'ضيف Bluetooth speaker' }))
@@ -138,51 +146,80 @@ describe('Store', () => {
     expect(screen.getByText('اللمبة بايظة')).toBeVisible() // the chat is kept
   })
 
-  it('keeps an account, so coming back shows its earlier orders', async () => {
-    const order = { order_number: 'ORD-1', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [] }
-    let made = 0
-    let gone = false
+  const order = { order_number: 'ORD-1', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [] }
+
+  it('opens an account only with its password, and then shows its orders', async () => {
     serve((url, init) => {
-      if (url === '/api/demo/customers') made += 1
-      if (url === '/api/demo/orders' && gone) return json({ detail: 'Customer not found.' }, 404)
+      if (url === '/api/demo/login') {
+        const { password } = JSON.parse(String(init?.body)) as { password: string }
+        return password === PASSWORD ? null : json({ detail: 'Wrong name or password.' }, 401)
+      }
       const ref = new Headers(init?.headers).get('X-Demo-Customer-Ref')
       return url === '/api/demo/orders' && ref === 'WEB-ABC' ? json([order]) : null
     })
-    const enterAs = (name: string) => {
-      fireEvent.change(screen.getByLabelText('اسمك'), { target: { value: name } })
-      fireEvent.click(screen.getByRole('button', { name: 'ابدأ' }))
-    }
     render(<App />)
-    enterAs('Mona')
+    enter('Mona', 'not-it')
+    expect(await screen.findByRole('alert')).toHaveTextContent('الاسم أو الباسورد غلط')
+    expect(screen.queryByText('ORD-1')).toBeNull()
+    fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: PASSWORD } })
+    fireEvent.click(screen.getByRole('button', { name: 'دخول' }))
     expect(await screen.findByText('ORD-1')).toBeVisible()
+    expect(JSON.stringify({ ...localStorage })).not.toContain(PASSWORD)
     fireEvent.click(screen.getByRole('button', { name: 'خروج' }))
     expect(screen.queryByText('ORD-1')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '👤 Mona' }))
-    expect(await screen.findByText('ORD-1')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'خروج' }))
-    enterAs(' mona ') // typing the name again is the same account
-    expect(await screen.findByText('ORD-1')).toBeVisible()
-    expect(made).toBe(1)
-    // After the shop's data is reset the account is dropped, not kept broken.
-    fireEvent.click(screen.getByRole('button', { name: 'خروج' }))
-    gone = true
-    fireEvent.click(screen.getByRole('button', { name: '👤 Mona' }))
-    expect(await screen.findByText(/ما بقاش موجود/)).toBeVisible()
-    expect(screen.queryByRole('button', { name: '👤 Mona' })).toBeNull()
   })
 
-  it('asks for a name before ordering', async () => {
+  it('creates an account that keeps the orders made before passwords', async () => {
+    localStorage.setItem('resolveflow.accounts', JSON.stringify([{ customer_ref: 'WEB-OLD', name: 'yehia' }]))
+    const sent: Record<string, unknown>[] = []
+    serve((url, init) => {
+      if (url !== '/api/demo/accounts') return null
+      sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+      return json({ customer_ref: 'WEB-OLD', name: 'yehia' }, 201)
+    })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '👤 تسجيل الدخول' }))
+    fireEvent.click(screen.getByRole('button', { name: 'جديد هنا؟ اعمل حساب' }))
+    fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: 'Yehia' } })
+    fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: '123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'اعمل الحساب' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('6')
+    expect(sent).toEqual([]) // too short to send
+    fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: PASSWORD } })
+    fireEvent.click(screen.getByRole('button', { name: 'اعمل الحساب' }))
+    expect(await screen.findByText('yehia')).toBeVisible()
+    expect(sent).toEqual([{ name: 'Yehia', password: PASSWORD, language: 'ar', claim: 'WEB-OLD' }])
+  })
+
+  it('switches the whole page to English and remembers it', async () => {
+    serve(() => null)
+    const { unmount } = render(<App />)
+    openHelp()
+    fireEvent.click(screen.getByRole('button', { name: '🌐 English' }))
+    expect(await screen.findByRole('button', { name: 'Add Desk lamp' })).toBeVisible()
+    expect(screen.getByText('600 EGP')).toBeVisible()
+    expect(screen.getByRole('button', { name: '📞 Call Mostafa' })).toBeVisible()
+    expect(screen.getByText('Hi! Tell me what went wrong with your order.')).toBeVisible()
+    expect(document.documentElement.dir).toBe('ltr')
+    const arabic = (document.body.textContent ?? '').replace('العربية', '')
+    expect(arabic).not.toMatch(/[\u0600-\u06FF]/)
+    unmount()
+    render(<App />)
+    expect(screen.getByRole('button', { name: '🌐 العربية' })).toBeVisible()
+  })
+
+  it('asks to sign in before ordering', async () => {
     serve(() => null)
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'ضيف Desk lamp' }))
     fireEvent.click(screen.getByRole('button', { name: '🛒 السلة 1' }))
     fireEvent.click(screen.getByRole('button', { name: 'أكّد الأوردر' }))
-    expect(screen.getByRole('status')).toHaveTextContent('اكتب اسمك')
+    expect(screen.getByRole('status')).toHaveTextContent('سجّل دخول الأول')
+    expect(screen.getByLabelText('الباسورد')).toBeVisible()
   })
 
   it('shows how a complaint ended', async () => {
-    localStorage.setItem('resolveflow.profile', JSON.stringify({ customer_ref: 'WEB-ABC', name: 'Mona' }))
-    const order = { order_number: 'ORD-1', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [] }
+    localStorage.setItem('resolveflow.account', JSON.stringify({ customer_ref: 'WEB-ABC', name: 'Mona' }))
     const message = { sequence: 9, sender: 'staff', text: 'هنبعتلك واحدة جديدة', at: '2026-12-20T10:00:00Z' }
     serve((url) => {
       if (url === '/api/demo/orders') return json([order])
@@ -202,7 +239,7 @@ describe('Calls', () => {
     const turns: { state: { stage: string } }[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url === '/api/calls/start') {
+      if (url.startsWith('/api/calls/start')) {
         return json({ state: { stage: 'identify', said: [], fields: null, language: null, case_id: null, proposal_id: null, history: [] }, say: 'أهلاً بيك، معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك ورقم الأوردر؟' })
       }
       if (url === '/api/complaints/speech') return json({ text: 'أنا منى ورقم الأوردر 55555', language: 'ar', alternatives: [] })
@@ -229,7 +266,7 @@ describe('Calls', () => {
     let answerFirstCall: (response: Response) => void = () => undefined
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url === '/api/calls/start') return json({ state: identify, say: 'معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك؟' })
+      if (url.startsWith('/api/calls/start')) return json({ state: identify, say: 'معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك؟' })
       if (url === '/api/complaints/speech') return json({ text: 'أنا عمر', language: 'ar', alternatives: [] })
       if (url === '/api/calls/turn') return new Promise<Response>((resolve) => (answerFirstCall = resolve))
       return route(url, init)
@@ -257,7 +294,7 @@ describe('Calls', () => {
     const said: string[] = []
     const tokens = new Set<string | null>()
     serve((url, init) => {
-      if (url === '/api/calls/start') return json({ state: DIALOG, say: 'أهلاً بيك' })
+      if (url.startsWith('/api/calls/start')) return json({ state: DIALOG, say: 'أهلاً بيك' })
       if (url === '/api/complaints/speech') return json({ text: texts.shift() ?? '', language: 'ar', alternatives: [] })
       if (url === '/api/calls/turn')
         return json({ state: { ...DIALOG, stage: 'done', caller: 'WEB-ABC.sig' }, say: 'حوّلنا شكوتك لموظف', case: { case_id: 'c-1', state: 'ESCALATED', state_version: 3 } })
@@ -295,16 +332,16 @@ describe('Staff page', () => {
     expect(screen.getByText('agents 1/2')).toBeVisible()
     expect(screen.getByText(/working/)).toBeVisible()
     expect(screen.getByText(/900 EGP/)).toBeVisible()
-    expect(screen.getByText(/Plan round 0: order_investigator, warehouse/)).toBeVisible()
+    expect(screen.getByText(/Plan round 0: Order investigator, Warehouse/)).toBeVisible()
   })
 
   it('explains a problem the assistant could not solve, and lets staff answer and close it', async () => {
     const claim: { claimed_by: string | null; lease_expires_at: null; closed_by: string | null; resolution: string | null } = { claimed_by: null, lease_expires_at: null, closed_by: null, resolution: null }
-    const guide = { problem: 'Nothing in the records supports the complaint.', steps: ['Ask the customer for a photo.'] }
+    const guide = { problem: 'Nothing in the records supports the complaint.', steps: ['Ask the customer for a photo.'], problem_ar: 'مفيش دليل على الشكوى.', steps_ar: ['اطلب صورة من العميل.'] }
     const posts: [string, unknown][] = []
     serve((url, init) => {
       if (url === '/api/staff/queue')
-        return json({ items: claim.closed_by ? [] : [{ case_id: 'c-1', case_number: 'CASE-1', order_number: 'ORD-9', customer: 'Mona', reason: 'INSUFFICIENT_EVIDENCE', problem: guide.problem, priority: 'normal', escalated_at: null, claim }] })
+        return json({ items: claim.closed_by ? [] : [{ case_id: 'c-1', case_number: 'CASE-1', order_number: 'ORD-9', customer: 'Mona', reason: 'INSUFFICIENT_EVIDENCE', problem: guide.problem, problem_ar: guide.problem_ar, priority: 'normal', escalated_at: null, claim }] })
       if (url === '/api/staff/cases/c-1')
         return json({ ...CASE, state: 'ESCALATED', reason: 'INSUFFICIENT_EVIDENCE', guide, messages: [], claim })
       if (init?.method === 'POST' && url.startsWith('/api/staff/cases/c-1/')) {
@@ -321,6 +358,10 @@ describe('Staff page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Needs a person1' }))
     fireEvent.click(await screen.findByRole('button', { name: /Nothing in the records.*Mona · ORD-9/ }))
     expect(await screen.findByText('Ask the customer for a photo.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '🌐 العربية' }))
+    expect(screen.getByText('اطلب صورة من العميل.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'استلم الشكوى' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '🌐 English' }))
     fireEvent.click(screen.getByRole('button', { name: 'Take this case' }))
     fireEvent.change(await screen.findByLabelText('Message to the customer'), { target: { value: 'ممكن صورة؟' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))

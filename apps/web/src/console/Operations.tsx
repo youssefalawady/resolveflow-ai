@@ -8,19 +8,20 @@ import {
   type CaseRow,
   type TimelineEntry,
 } from './api'
+import { ISSUES, label, locale, product, REMEDIES, STATES, t, type Text } from './language'
 import { since, usePolling } from './polling'
 import { StaffDesk } from './StaffDesk'
 
 const PATH = ['INTAKE', 'INVESTIGATE', 'RECONCILE', 'PROPOSE', 'AWAITING_AGREEMENT', 'EXECUTE', 'RESOLVED']
 
-const AGENTS: Record<string, { name: string; job: string; icon: string }> = {
-  coordinator: { name: 'Coordinator', job: 'Plans which agents investigate', icon: '🧭' },
-  order_investigator: { name: 'Order investigator', job: 'Order and delivery records', icon: '📦' },
-  warehouse: { name: 'Warehouse', job: 'Stock for a replacement', icon: '🏬' },
-  finance: { name: 'Finance', job: 'Payments and refunds', icon: '💳' },
-  policy_checker: { name: 'Policy checker', job: 'Re-reads the policy decision', icon: '📜' },
-  escalation: { name: 'Escalation', job: 'Hand-off note for staff', icon: '🙋' },
-  reconciler: { name: 'Reconciler', job: 'Compares all findings', icon: '⚖️' },
+const AGENTS: Record<string, { name: Text; job: Text; icon: string }> = {
+  coordinator: { name: ['Coordinator', 'المنسّق'], job: ['Plans which agents investigate', 'بيحدد مين من الـagents يحقّق'], icon: '🧭' },
+  order_investigator: { name: ['Order investigator', 'محقق الأوردرات'], job: ['Order and delivery records', 'بيانات الأوردر والتوصيل'], icon: '📦' },
+  warehouse: { name: ['Warehouse', 'المخزن'], job: ['Stock for a replacement', 'هل فيه بديل متاح'], icon: '🏬' },
+  finance: { name: ['Finance', 'المالية'], job: ['Payments and refunds', 'المدفوعات والاسترجاع'], icon: '💳' },
+  policy_checker: { name: ['Policy checker', 'مراجع السياسة'], job: ['Re-reads the policy decision', 'بيراجع قرار السياسة'], icon: '📜' },
+  escalation: { name: ['Escalation', 'التصعيد'], job: ['Hand-off note for staff', 'بيكتب ملخص للموظف'], icon: '🙋' },
+  reconciler: { name: ['Reconciler', 'المطابق'], job: ['Compares all findings', 'بيقارن كل النتايج'], icon: '⚖️' },
 }
 
 function stateClass(state: string): string {
@@ -39,7 +40,7 @@ function CaseList({
   selected: string | null
   onSelect: (id: string) => void
 }) {
-  if (!cases.length) return <p className="muted">No cases yet. Start a conversation.</p>
+  if (!cases.length) return <p className="muted">{t('No cases yet. Start a conversation.', 'مفيش شكاوى لسه. ابدأ محادثة.')}</p>
   return (
     <ul className="case-list">
       {cases.map((row) => (
@@ -50,16 +51,16 @@ function CaseList({
           >
             <span className="case-row__top">
               <strong>{row.order_number ?? row.case_number.slice(0, 12)}</strong>
-              <span className={stateClass(row.state)}>{row.state}</span>
+              <span className={stateClass(row.state)}>{label(STATES, row.state)}</span>
             </span>
             <span className="case-row__sub">
-              {row.issue_type ?? '—'} · <bdi>{row.customer ?? 'customer'}</bdi> · {since(row.created_at)}
+              {label(ISSUES, row.issue_type) || '—'} · <bdi>{row.customer ?? t('customer', 'عميل')}</bdi> · {since(row.created_at)}
             </span>
             {row.agents_planned > 0 && (
-              <span className="meter" aria-label="agents finished">
+              <span className="meter" aria-label={t('agents finished', 'الـagents اللي خلصوا')}>
                 <span style={{ width: `${(100 * row.agents_done) / row.agents_planned}%` }} />
                 <em>
-                  agents {row.agents_done}/{row.agents_planned}
+                  {t('agents', 'الـagents')} {row.agents_done}/{row.agents_planned}
                 </em>
               </span>
             )}
@@ -87,16 +88,16 @@ function Pipeline({ state }: { state: string }) {
                   : 'pipe'
           }
         >
-          {step.replace('_', ' ')}
+          {label(STATES, step)}
         </li>
       ))}
-      {state === 'ESCALATED' && <li className="pipe pipe--escalated">ESCALATED → staff</li>}
+      {state === 'ESCALATED' && <li className="pipe pipe--escalated">{t('ESCALATED → staff', 'اتحوّلت لموظف')}</li>}
     </ol>
   )
 }
 
 function AgentCard({ agent }: { agent: AgentStatus }) {
-  const info = AGENTS[agent.role] ?? { name: agent.role, job: '', icon: '🤖' }
+  const info = AGENTS[agent.role] ?? { name: [agent.role, agent.role], job: ['', ''], icon: '🤖' }
   return (
     <article className={`agent agent--${agent.status}`}>
       <header>
@@ -104,79 +105,89 @@ function AgentCard({ agent }: { agent: AgentStatus }) {
           {info.icon}
         </span>
         <div>
-          <strong>{info.name}</strong>
-          <small>{info.job}</small>
+          <strong>{t(...info.name)}</strong>
+          <small>{t(...info.job)}</small>
         </div>
         <span className="agent__status">
           {agent.status === 'planned' ? (
             <>
-              <span className="spinner" aria-hidden="true" /> working
+              <span className="spinner" aria-hidden="true" /> {t('working', 'شغّال')}
             </>
           ) : agent.status === 'done' ? (
-            '✓ done'
+            t('✓ done', '✓ خلص')
           ) : (
-            '✕ failed'
+            t('✕ failed', '✕ فشل')
           )}
         </span>
       </header>
-      {agent.summary && <p>{agent.summary}</p>}
+      {agent.summary && <p dir="auto">{agent.summary}</p>}
       {agent.failure && <p className="bad">{agent.failure}</p>}
       {agent.recommended_remedy && (
         <p className="hint">
-          Suggests: <b>{agent.recommended_remedy}</b> <em>(advisory, policy decides)</em>
+          {t('Suggests', 'بيقترح')}: <b>{label(REMEDIES, agent.recommended_remedy)}</b>{' '}
+          <em>({t('advisory, policy decides', 'مجرد رأي، السياسة هي اللي بتقرر')})</em>
         </p>
       )}
       {agent.missing_evidence.length > 0 && (
-        <p className="hint">Missing: {agent.missing_evidence.join('; ')}</p>
+        <p className="hint">{t('Missing', 'ناقص')}: {agent.missing_evidence.join('; ')}</p>
       )}
-      {agent.conflicts.length > 0 && <p className="bad">Conflicts: {agent.conflicts.join('; ')}</p>}
+      {agent.conflicts.length > 0 && <p className="bad">{t('Conflicts', 'تعارض')}: {agent.conflicts.join('; ')}</p>}
     </article>
   )
 }
+
+const STAFF_EVENTS: Record<string, Text> = {
+  claimed: ['claimed', 'استلمها'],
+  released: ['released', 'رجّعها'],
+  closed: ['closed', 'قفلها'],
+}
+
+const agentName = (role: string) => (AGENTS[role] ? t(...AGENTS[role].name) : role)
 
 function describe(entry: TimelineEntry): string {
   const d = entry.detail as Record<string, unknown>
   switch (entry.event_type) {
     case 'complaint.submitted':
-      return 'Customer confirmed the complaint'
+      return t('Customer confirmed the complaint', 'العميل أكّد الشكوى')
     case 'case.transitioned':
-      return `${d.from} → ${d.to}${d.reason ? ` (${d.reason})` : ''}`
+      return `${label(STATES, String(d.from))} → ${label(STATES, String(d.to))}${d.reason ? ` (${d.reason})` : ''}`
     case 'case.policy_evaluated':
     case 'case.policy_rechecked':
-      return `Policy: ${d.eligible ? 'eligible' : 'not eligible'} · ${(d.reason_codes as string[] | undefined)?.join(', ') ?? ''}${
+      return `${t('Policy', 'السياسة')}: ${d.eligible ? t('eligible', 'مستحق') : t('not eligible', 'مش مستحق')} · ${(d.reason_codes as string[] | undefined)?.join(', ') ?? ''}${
         (d.permitted_remedies as string[] | undefined)?.length
-          ? ` · allows ${(d.permitted_remedies as string[]).join(', ')}`
+          ? ` · ${t('allows', 'بتسمح بـ')} ${(d.permitted_remedies as string[]).map((r) => label(REMEDIES, r)).join(', ')}`
           : ''
       }`
     case 'case.proposals':
-      return `Offered: ${((d.proposals as { remedy: string; amount_minor: number; currency: string }[]) ?? [])
-        .map((p) => `${p.remedy}${p.amount_minor ? ` ${money(p.amount_minor, p.currency)}` : ''}`)
+      return `${t('Offered', 'اتعرض على العميل')}: ${((d.proposals as { remedy: string; amount_minor: number; currency: string }[]) ?? [])
+        .map((p) => `${label(REMEDIES, p.remedy)}${p.amount_minor ? ` ${money(p.amount_minor, p.currency)}` : ''}`)
         .join(', ')}`
     case 'case.agreement':
-      return 'Customer said yes to an offer'
+      return t('Customer said yes to an offer', 'العميل وافق على عرض')
     case 'agent.plan':
-      return `Plan round ${d.round}: ${(d.roles as string[]).join(', ')}. ${d.reason ?? ''}`
+      return `${t('Plan round', 'خطة رقم')} ${d.round}: ${(d.roles as string[]).map(agentName).join(', ')}. ${d.reason ?? ''}`
     case 'agent.finding':
-      return String(d.summary ?? 'Finding recorded')
+      return String(d.summary ?? t('Finding recorded', 'نتيجة اتسجّلت'))
     case 'agent.reconciled':
-      return d.escalate ? `Findings conflict: escalate (${d.reason})` : 'Findings agree, no escalation'
+      return d.escalate ? `${t('Findings conflict: escalate', 'النتايج متعارضة: تروح لموظف')} (${d.reason})`
+        : t('Findings agree, no escalation', 'النتايج متفقة، مش محتاجة موظف')
     case 'agent.role_failed':
-      return `Agent failed: ${d.error ?? ''}`
+      return `${t('Agent failed', 'الـagent فشل')}: ${d.error ?? ''}`
     default:
       if (entry.event_type.startsWith('action.'))
-        return `${d.action_type ?? 'action'}: ${d.state ?? entry.event_type} (attempt ${d.attempt_no ?? 1})`
+        return `${d.action_type ?? 'action'}: ${d.state ?? entry.event_type} (${t('attempt', 'محاولة')} ${d.attempt_no ?? 1})`
       if (entry.event_type === 'staff.message' || entry.event_type === 'customer.message')
         return `“${d.text}”`
-      if (entry.event_type.startsWith('staff.')) return `${entry.event_type.slice(6)} by ${entry.actor_id}`
+      if (entry.event_type.startsWith('staff.')) return `${label(STAFF_EVENTS, entry.event_type.slice(6))} ${t('by', '·')} ${entry.actor_id}`
       return entry.event_type
   }
 }
 
 function actorLabel(entry: TimelineEntry): string {
-  if (entry.actor_type === 'agent') return AGENTS[entry.actor_id]?.name ?? entry.actor_id
-  if (entry.actor_type === 'customer') return 'Customer'
-  if (entry.actor_type === 'staff') return `Staff · ${entry.actor_id}`
-  return entry.actor_id === 'action-executor' ? 'Departments' : 'Workflow'
+  if (entry.actor_type === 'agent') return agentName(entry.actor_id)
+  if (entry.actor_type === 'customer') return t('Customer', 'العميل')
+  if (entry.actor_type === 'staff') return `${t('Staff', 'موظف')} · ${entry.actor_id}`
+  return entry.actor_id === 'action-executor' ? t('Departments', 'الأقسام') : t('Workflow', 'النظام')
 }
 
 function Timeline({ entries }: { entries: TimelineEntry[] }) {
@@ -190,8 +201,8 @@ function Timeline({ entries }: { entries: TimelineEntry[] }) {
           className={`tl tl--${entry.actor_type}${entry.sequence === newest ? ' tl--new' : ''}`}
         >
           <span className="tl__who">{actorLabel(entry)}</span>
-          <span className="tl__what">{describe(entry)}</span>
-          <time>{new Date(entry.occurred_at).toLocaleTimeString()}</time>
+          <span className="tl__what" dir="auto">{describe(entry)}</span>
+          <time>{new Date(entry.occurred_at).toLocaleTimeString(locale())}</time>
         </li>
       ))}
     </ol>
@@ -202,34 +213,39 @@ export function CaseView({ caseId }: { caseId: string }) {
   const [nonce, setNonce] = useState(0)
   const [detail, error] = usePolling(() => caseDetail(caseId), [caseId, nonce])
   if (error && !detail) return <p className="bad">{error}</p>
-  if (!detail) return <p className="muted">Loading…</p>
+  if (!detail) return <p className="muted">{t('Loading…', 'بيحمّل…')}</p>
   const working = detail.agents.some((a) => a.status === 'planned')
   return (
     <div className="case-view">
       <header className="case-view__head">
         <div>
-          <p className="eyebrow">Case {detail.case_number.slice(0, 18)}</p>
+          <p className="eyebrow">{t('Case', 'شكوى')} {detail.case_number.slice(0, 18)}</p>
           <h2>
-            {detail.order_number ?? 'No order'} · {detail.item ?? detail.issue_type ?? ''}
+            {detail.order_number ?? t('No order', 'من غير أوردر')} ·{' '}
+            {detail.item ? product(detail.item) : label(ISSUES, detail.issue_type)}
           </h2>
           <p className="muted">
-            <bdi>{detail.customer ?? 'Customer'}</bdi> · {detail.issue_type}
-            {detail.quantity ? ` · quantity ${detail.quantity}` : ''} · {detail.language}
+            <bdi>{detail.customer ?? t('Customer', 'العميل')}</bdi> · {label(ISSUES, detail.issue_type)}
+            {detail.quantity ? ` · ${t('quantity', 'العدد')} ${detail.quantity}` : ''} ·{' '}
+            {detail.language === 'ar' ? t('Arabic', 'عربي') : t('English', 'إنجليزي')}
           </p>
         </div>
-        <span className={stateClass(detail.state)}>{detail.state}</span>
+        <span className={stateClass(detail.state)}>{label(STATES, detail.state)}</span>
       </header>
       <Pipeline state={detail.state} />
       <StaffDesk detail={detail} onDone={() => setNonce((n) => n + 1)} />
       {detail.description && <blockquote dir="auto">{detail.description}</blockquote>}
       <div className="grid2">
         <section className="card">
-          <h3>Policy decision <small>deterministic code</small></h3>
+          <h3>
+            {t('Policy decision', 'قرار السياسة')}{' '}
+            <small>{t('deterministic code', 'كود ثابت مش AI')}</small>
+          </h3>
           {detail.decision ? (
             <>
               <p>
                 <span className={detail.decision.eligible ? 'good' : 'bad'}>
-                  {detail.decision.eligible ? 'Eligible' : 'Not eligible'}
+                  {detail.decision.eligible ? t('Eligible', 'مستحق') : t('Not eligible', 'مش مستحق')}
                 </span>{' '}
                 · {detail.decision.reason_codes?.join(', ')}
               </p>
@@ -237,9 +253,9 @@ export function CaseView({ caseId }: { caseId: string }) {
                 <ul className="offers">
                   {detail.offers.map((offer, i) => (
                     <li key={i}>
-                      <b>{offer.remedy}</b>
+                      <b>{label(REMEDIES, offer.remedy)}</b>
                       {offer.amount_minor ? ` · ${money(offer.amount_minor, offer.currency)}` : ''}
-                      {offer.quantity ? ` · qty ${offer.quantity}` : ''}
+                      {offer.quantity ? ` · ${t('qty', 'العدد')} ${offer.quantity}` : ''}
                       {offer.destination_masked ? ` · ${offer.destination_masked}` : ''}
                     </li>
                   ))}
@@ -247,21 +263,28 @@ export function CaseView({ caseId }: { caseId: string }) {
               )}
             </>
           ) : (
-            <p className="muted">Not decided yet.</p>
+            <p className="muted">{t('Not decided yet.', 'لسه ما اتقررش.')}</p>
           )}
         </section>
         <section className="card">
-          <h3>Agent review {working && <span className="spinner" aria-label="agents working" />}</h3>
+          <h3>
+            {t('Agent review', 'مراجعة الـagents')} {working && <span className="spinner" aria-label={t('agents working', 'الـagents شغّالين')} />}
+          </h3>
           {detail.reconciliation ? (
             <p className={detail.reconciliation.escalate ? 'bad' : 'good'}>
               {detail.reconciliation.escalate
-                ? `Escalate: ${detail.reconciliation.reason}`
-                : 'Findings reconciled, no conflict'}
+                ? `${t('Escalate', 'تروح لموظف')}: ${detail.reconciliation.reason}`
+                : t('Findings reconciled, no conflict', 'النتايج متطابقة ومفيش تعارض')}
             </p>
           ) : (
-            <p className="muted">{detail.agents.length ? 'Agents are investigating…' : 'Not started.'}</p>
+            <p className="muted">{detail.agents.length ? t('Agents are investigating…', 'الـagents بيحقّقوا…') : t('Not started.', 'لسه ما بدأش.')}</p>
           )}
-          <p className="muted small">Agents read records only. They cannot move money or change the case.</p>
+          <p className="muted small">
+            {t(
+              'Agents read records only. They cannot move money or change the case.',
+              'الـagents بيقروا البيانات بس. ما يقدروش يحرّكوا فلوس أو يغيّروا الشكوى.',
+            )}
+          </p>
         </section>
       </div>
       {detail.agents.length > 0 && (
@@ -272,7 +295,7 @@ export function CaseView({ caseId }: { caseId: string }) {
         </div>
       )}
       <section className="card">
-        <h3>Live timeline</h3>
+        <h3>{t('Live timeline', 'سجل الأحداث المباشر')}</h3>
         <Timeline entries={detail.timeline} />
       </section>
     </div>
@@ -288,13 +311,13 @@ export function Operations() {
     <div className="ops">
       <aside className="panel">
         <header className="panel__head">
-          <h2>All cases</h2>
+          <h2>{t('All cases', 'كل الشكاوى')}</h2>
           {selected ? (
             <button className="ghost" onClick={() => setSelected(null)}>
-              Follow newest
+              {t('Follow newest', 'تابع الأحدث')}
             </button>
           ) : (
-            <span className="live">● following newest</span>
+            <span className="live">● {t('following newest', 'بيتابع الأحدث')}</span>
           )}
         </header>
         {error && <p className="bad">API: {error}</p>}
@@ -305,10 +328,12 @@ export function Operations() {
           <CaseView key={chosen} caseId={chosen} />
         ) : (
           <div className="empty">
-            <h2>No case yet</h2>
+            <h2>{t('No case yet', 'مفيش شكاوى لسه')}</h2>
             <p className="muted">
-              A case appears here as soon as a customer confirms a complaint. Then watch the agents
-              work on it.
+              {t(
+                'A case appears here as soon as a customer confirms a complaint. Then watch the agents work on it.',
+                'الشكوى هتظهر هنا أول ما العميل يأكّدها، وهتشوف الـagents وهما بيشتغلوا عليها.',
+              )}
             </p>
           </div>
         )}

@@ -6,7 +6,7 @@ that every turn runs as the order's customer, through the same conversation and 
 POST /complaints/conversation. Speech goes through /complaints/speech and /complaints/speak.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,10 +40,13 @@ def call_key() -> bytes:
 
 
 @router.post("/start")
-async def start_call(session: Session) -> DialogReply:
-    """Answer a call: greet the caller and ask who they are."""
+async def start_call(session: Session, language: Literal["ar", "en"] = "ar") -> DialogReply:
+    """Answer a call: greet the caller and ask who they are.
+
+    The language is only for this greeting; after it the assistant follows the caller's own.
+    """
     del session  # calls exist only where the complaint routes do (development and test)
-    return DialogReply(state=DialogState(stage="identify"), say=caller.TEXT["ar"]["greeting"])
+    return DialogReply(state=DialogState(stage="identify"), say=caller.TEXT[language]["greeting"])
 
 
 @router.post("/turn")

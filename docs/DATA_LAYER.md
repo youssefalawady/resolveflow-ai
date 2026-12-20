@@ -6,7 +6,7 @@ Read this before writing departmental services (A2) or the policy and case domai
 
 | Group | Tables |
 |---|---|
-| Business simulation | `customers`, `orders`, `order_lines`, `payments`, `refunds`, `inventory_items`, `stock_reservations`, `deliveries`, `shipments` |
+| Business simulation | `customers`, `customer_accounts` (store sign-in, password hash only), `orders`, `order_lines`, `payments`, `refunds`, `inventory_items`, `stock_reservations`, `deliveries`, `shipments` |
 | Complaint domain | `cases`, `case_issues`, `evidence` |
 | Execution | `actions`, `action_attempts` |
 | Audit | `case_events` |

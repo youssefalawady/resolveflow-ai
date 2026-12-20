@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { direction, useLanguage } from './console/language'
 import { Staff } from './console/Staff'
 import { Store } from './console/Store'
 import { VoiceLab } from './voice-lab/VoiceLab'
@@ -30,6 +31,11 @@ function StaffPage() {
 
 /** Two separate pages: the store for customers, and /staff for the company. */
 export default function App() {
+  const language = useLanguage()
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.documentElement.dir = window.location.pathname === '/voice-lab' ? 'ltr' : direction()
+  }, [language])
   const path = window.location.pathname
   if (path === '/voice-lab') return <VoiceLab />
   if (path === '/staff' || path === '/cases') return <StaffPage />

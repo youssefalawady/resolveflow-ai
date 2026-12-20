@@ -20,10 +20,18 @@ Last updated: **18 December 2026**
 - `POST /demo/orders` now takes `items` (a list of SKU and quantity) instead of one SKU.
 - A call made while signed in to the store checks the spoken name against that account at once, and
   the order must be on that account. The caller hears that the name differs, never the right name.
-- The store remembers the accounts used in a browser, so a customer comes back to earlier orders.
-  There is no password: this is a demo convenience, not sign-in, and it stays on one browser.
-- Verified: 297 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint, build and
-  30 tests. Live in the browser with Claude Sonnet 5.5: cart order, complaint by chat, escalation,
+- Store accounts have a name and a password (`routes/accounts.py`), so each customer sees only their
+  own orders. **Schema change for the A1 owner to review:** new table `customer_accounts`, migration
+  `20261220_0003`; no existing table changed. Run `alembic upgrade head` after pulling. Passwords are
+  stored as salted scrypt hashes. A customer made before this keeps their orders by creating an
+  account with the same name in the same browser.
+- Limits: development and test only. There is no password reset and no limit on tries, the API still
+  trusts the random `X-Demo-Customer-Ref`, and the passwordless `POST /demo/customers` remains for
+  tests and scripts. This is not sign-in for a public site.
+- Both pages are in Arabic (right to left) and English, with a button to switch. Agent summaries,
+  hand-off notes and reason codes stay as they were written.
+- Verified: 301 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint, build and
+  32 tests. Live in the browser with Claude Sonnet 5.5: cart order, complaint by chat, escalation,
   staff answer and close, and the outcome in the store. Not yet verified: the handoff on a spoken
   call through a real microphone.
 

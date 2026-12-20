@@ -9,6 +9,7 @@ from resolveflow_api.agents import caller
 from resolveflow_api.agents.coordinator import AGENT_CONFLICT, AGENT_FAILURE
 from resolveflow_api.domain import staff_guide
 from resolveflow_api.domain.staff_guide import DEFAULT, GUIDES, guide_for
+from resolveflow_api.domain.staff_guide_ar import ARABIC
 from resolveflow_api.main import app
 from resolveflow_api.routes.complaints import complaint_clock
 from resolveflow_api.seed import ScenarioIds
@@ -137,3 +138,9 @@ def test_every_escalation_reason_in_the_code_has_a_guide() -> None:
     assert len(reasons) > 15  # the patterns above still match the code
     assert reasons <= set(GUIDES), reasons - set(GUIDES)
     assert guide_for("SOMETHING_NEW") is DEFAULT
+
+
+def test_the_whole_guide_is_in_arabic_too() -> None:
+    guides = [*GUIDES.values(), DEFAULT]
+    english = {text for guide in guides for text in (guide.problem, *guide.steps)}
+    assert english == set(ARABIC)  # nothing missing, nothing left over

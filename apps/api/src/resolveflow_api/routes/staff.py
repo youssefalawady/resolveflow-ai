@@ -94,6 +94,7 @@ class QueueItem(BaseModel):
     customer: str
     reason: str | None
     problem: str
+    problem_ar: str
     priority: str
     escalated_at: datetime | None
     language: str
@@ -356,6 +357,7 @@ async def queue(
                 customer=customer,
                 reason=reason,
                 problem=guide_for(reason).problem,
+                problem_ar=guide_for(reason).problem_ar,
                 priority=priority,
                 escalated_at=escalated_at,
                 language=case.language,

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 
+import { locale, t } from './language'
+
 const POLL_MS = 1500
 
 /** Load now and again every moment: the latest value, and why the last load failed. */
@@ -30,7 +32,10 @@ export function usePolling<T>(load: () => Promise<T>, deps: unknown[]): [T | nul
 
 export function since(iso: string): string {
   const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (seconds < 60) return `${seconds}s ago`
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`
-  return new Date(iso).toLocaleString()
+  if (seconds < 60) return t(`${seconds}s ago`, `من ${seconds} ثانية`)
+  if (seconds < 3600) {
+    const minutes = Math.round(seconds / 60)
+    return t(`${minutes}m ago`, `من ${minutes} دقيقة`)
+  }
+  return new Date(iso).toLocaleString(locale())
 }
