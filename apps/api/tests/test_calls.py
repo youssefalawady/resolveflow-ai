@@ -12,6 +12,7 @@ from tests.test_voice_intake import draft
 
 CALLER = "You take the caller's name and order number"
 NAME = "You compare two spellings of a person's name"
+WRITER = "You write the next spoken reply"
 INTAKE = "You help a customer open a complaint"
 
 
@@ -23,8 +24,8 @@ async def phone(
     return harness
 
 
-def details(name: str | None, order: str | None) -> str:
-    return json.dumps({"name": name, "order_number": order})
+def details(name: str | None, order: str | None, problem: str | None = None) -> str:
+    return json.dumps({"name": name, "order_number": order, "problem": problem})
 
 
 async def shop_order(http: Any, name: str, scenario: str = "damaged") -> tuple[str, str]:
@@ -125,7 +126,7 @@ async def test_missing_details_are_asked_for_one_at_a_time(
     phone: Harness,
 ) -> None:
     harness = phone  # noqa: F811
-    harness.agents_on({CALLER: [details("Mona", None), details(None, None)]})
+    harness.agents_on({CALLER: [details("Mona", None), details(None, None, "السماعة بايظة")]})
     # (the second answer tells the problem but no order number)
     async with client() as http:
         state = (await http.post("/calls/start")).json()["state"]
@@ -135,6 +136,36 @@ async def test_missing_details_are_asked_for_one_at_a_time(
         problem = await say(http, name_only["state"], "السماعة بايظة")
         assert problem["say"] == "تمام، ورقم الأوردر كام عشان أشوفه؟"  # the name is kept
         assert problem["state"]["said"] == ["أنا منى", "السماعة بايظة"]
+
+
+async def test_a_told_problem_is_acknowledged_before_the_order_number_is_asked(
+    phone: Harness,
+) -> None:
+    harness = phone  # noqa: F811
+    heard = "طلب 5 Desk lamp ووصله 4 بس"
+    model = harness.agents_on(
+        {
+            CALLER: [details("محمد", None), details(None, None), details(None, None, heard)],
+            WRITER: [
+                json.dumps({"say": "أهلاً يا محمد، إيه المشكلة؟"}),
+                json.dumps({"say": "معلش مش سامعك كويس، إيه المشكلة؟"}),
+                json.dumps({"say": "آسف إن وصلك 4 من 5. رقم الأوردر كام؟"}),
+            ],
+        }
+    )
+    async with client() as http:
+        state = (await http.post("/calls/start")).json()["state"]
+        named = await say(http, state, "اسم محمد")
+        unclear = await say(http, named["state"], "قبل تكون")
+        told = await say(http, unclear["state"], "طلبت خمسة ديس كلام جال أربعة")
+    assert told["say"] == "آسف إن وصلك 4 من 5. رقم الأوردر كام؟"
+    assert told["state"]["caller_problem"] == heard
+    written = [json.loads(request.input_text) for request in model.requests_for(WRITER)]
+    assert "إيه المشكلة" in written[1]["required_message"]  # not understood: asked again
+    assert "رقم الأوردر" in written[2]["required_message"]
+    assert written[2]["facts"]["heard"] == {"name": "محمد", "problem": heard, "order": None}
+    read = json.loads(model.requests_for(CALLER)[2].input_text)
+    assert read["store_products"]  # product names help with misheard words
 
 
 async def test_a_call_cannot_skip_or_forge_the_check(

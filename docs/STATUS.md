@@ -20,6 +20,9 @@ Last updated: **18 December 2026**
   sees only what the caller said, nothing stored. The reader handles misheard words ("ركب الأرض")
   and numbers spoken in pieces; after a failed lookup the name is kept and only the number asked
   again. Checked live with garbled text from a real call.
+- The reader also takes the problem, helped by the store's public product names ("ديس كلام" is
+  Desk lamp), so the assistant says the problem back before asking for the order number. Checked
+  live by replaying the recognized text of a real call (20 December).
 - Verified: 287 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint and 24
   tests. Live by text with Claude Sonnet 5.5: a caller saying "منى" matched customer "Mona", then
   intake, confirmation and offers. Not yet verified: a spoken call through a real microphone.

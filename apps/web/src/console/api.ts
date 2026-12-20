@@ -43,6 +43,7 @@ export type DialogState = {
   // On a call: who the caller said they are, and the server-signed token once checked.
   caller_name?: string | null
   caller_order?: string | null
+  caller_problem?: string | null
   caller?: string | null
   tries?: number
 }
