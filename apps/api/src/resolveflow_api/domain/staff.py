@@ -23,6 +23,7 @@ from resolveflow_api.models import Case, CaseEvent
 CLAIMED = "staff.claimed"
 RELEASED = "staff.released"
 CLOSED = "staff.closed"
+MESSAGE = "staff.message"
 STAFF_EVENTS = (CLAIMED, RELEASED, CLOSED)
 Resolution = Literal["resolved_by_staff", "customer_contacted", "no_action_needed"]
 DEFAULT_LEASE_SECONDS = 900
@@ -140,8 +141,23 @@ class StaffDesk:
         await self._append(case, RELEASED, {"note": note})
         return StaffStatus()
 
-    async def close(self, case_id: UUID, resolution: Resolution, note: str) -> StaffStatus:
-        """Record the human outcome and take the case off the queue. Closing twice is safe."""
+    async def message(self, case_id: UUID, text: str) -> StaffStatus:
+        """Say something to the customer. Only the person holding the case may."""
+        case, status = await self._require_claim(case_id)
+        await self._append(case, MESSAGE, {"text": text})
+        return status
+
+    async def close(
+        self,
+        case_id: UUID,
+        resolution: Resolution,
+        note: str,
+        customer_message: str | None = None,
+    ) -> StaffStatus:
+        """Record the human outcome and take the case off the queue. Closing twice is safe.
+
+        The note is internal; only ``customer_message`` is shown to the customer.
+        """
         case = await self._locked_case(case_id)
         status = await staff_status(self.session, case_id)
         if status.closed:
@@ -150,5 +166,9 @@ class StaffDesk:
             raise CaseConflict("This case is already closed.")
         if status.active_holder(self.now) != self.staff_id:
             raise CaseConflict("Claim this case first; you do not hold a live claim on it.")
-        await self._append(case, CLOSED, {"resolution": resolution, "note": note})
+        await self._append(
+            case,
+            CLOSED,
+            {"resolution": resolution, "note": note, "customer_message": customer_message},
+        )
         return StaffStatus(closed_by=self.staff_id, resolution=resolution)

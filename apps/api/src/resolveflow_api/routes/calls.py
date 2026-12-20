@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from resolveflow_api.agents import caller
 from resolveflow_api.agents.dialog import DialogReply, DialogState
 from resolveflow_api.config import get_settings
+from resolveflow_api.domain.case_state import CaseState
 from resolveflow_api.routes.complaints import (
     Agents,
     Clock,
@@ -21,6 +22,12 @@ from resolveflow_api.routes.complaints import (
     complaint_session,
     dialog_turn,
 )
+
+# The line stays open for staff, who may answer on it. Nobody may be free, so it promises nothing.
+STAY = {
+    "ar": " لو تحب، خليك معايا على الخط، وأول ما موظف يستلم هيكلمك هنا.",
+    "en": " You can stay on the line, and a person will talk to you here once they pick it up.",
+}
 
 router = APIRouter(prefix="/calls", tags=["calls"])
 
@@ -54,4 +61,7 @@ async def call_turn(
     customer_ref = caller.verify(body.state.caller, key)
     if customer_ref is None:
         raise HTTPException(status_code=403, detail="This call has not identified a customer.")
-    return await dialog_turn(body, background, session, now, agents, customer_ref, key)
+    reply = await dialog_turn(body, background, session, now, agents, customer_ref, key)
+    if reply.case is not None and reply.case.state == CaseState.ESCALATED:
+        reply.say += STAY[reply.state.language or "ar"]
+    return reply

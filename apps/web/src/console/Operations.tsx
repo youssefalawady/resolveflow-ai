@@ -1,18 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import {
   caseDetail,
   listCases,
   money,
-  staffAction,
-  STAFF_ID,
   type AgentStatus,
-  type CaseDetail,
   type CaseRow,
   type TimelineEntry,
 } from './api'
-
-const POLL_MS = 1500
+import { since, usePolling } from './polling'
+import { StaffDesk } from './StaffDesk'
 
 const PATH = ['INTAKE', 'INVESTIGATE', 'RECONCILE', 'PROPOSE', 'AWAITING_AGREEMENT', 'EXECUTE', 'RESOLVED']
 
@@ -24,38 +21,6 @@ const AGENTS: Record<string, { name: string; job: string; icon: string }> = {
   policy_checker: { name: 'Policy checker', job: 'Re-reads the policy decision', icon: '📜' },
   escalation: { name: 'Escalation', job: 'Hand-off note for staff', icon: '🙋' },
   reconciler: { name: 'Reconciler', job: 'Compares all findings', icon: '⚖️' },
-}
-
-function usePolling<T>(load: () => Promise<T>, deps: unknown[]): [T | null, string | null] {
-  const [value, setValue] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    let alive = true
-    const tick = () =>
-      load()
-        .then((next) => {
-          if (alive) {
-            setValue(next)
-            setError(null)
-          }
-        })
-        .catch((e: Error) => alive && setError(e.message))
-    void tick()
-    const timer = setInterval(tick, POLL_MS)
-    return () => {
-      alive = false
-      clearInterval(timer)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
-  return [value, error]
-}
-
-function since(iso: string): string {
-  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (seconds < 60) return `${seconds}s ago`
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`
-  return new Date(iso).toLocaleString()
 }
 
 function stateClass(state: string): string {
@@ -88,7 +53,7 @@ function CaseList({
               <span className={stateClass(row.state)}>{row.state}</span>
             </span>
             <span className="case-row__sub">
-              {row.issue_type ?? '—'} · {row.customer ?? 'customer'} · {since(row.created_at)}
+              {row.issue_type ?? '—'} · <bdi>{row.customer ?? 'customer'}</bdi> · {since(row.created_at)}
             </span>
             {row.agents_planned > 0 && (
               <span className="meter" aria-label="agents finished">
@@ -200,6 +165,8 @@ function describe(entry: TimelineEntry): string {
     default:
       if (entry.event_type.startsWith('action.'))
         return `${d.action_type ?? 'action'}: ${d.state ?? entry.event_type} (attempt ${d.attempt_no ?? 1})`
+      if (entry.event_type === 'staff.message' || entry.event_type === 'customer.message')
+        return `“${d.text}”`
       if (entry.event_type.startsWith('staff.')) return `${entry.event_type.slice(6)} by ${entry.actor_id}`
       return entry.event_type
   }
@@ -231,61 +198,6 @@ function Timeline({ entries }: { entries: TimelineEntry[] }) {
   )
 }
 
-function StaffDesk({ detail, onDone }: { detail: CaseDetail; onDone: () => void }) {
-  const [note, setNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  if (detail.state !== 'ESCALATED') return null
-  const mine = detail.claim.claimed_by === STAFF_ID
-  const run = (action: 'claim' | 'release' | 'close', body: Record<string, unknown> = {}) =>
-    staffAction(detail.case_id, action, body)
-      .then(() => {
-        setError(null)
-        setNote('')
-        onDone()
-      })
-      .catch((e: Error) => setError(e.message))
-  return (
-    <section className="card">
-      <h3>Staff desk</h3>
-      {detail.handoff_note && <p className="handoff">{detail.handoff_note}</p>}
-      {detail.claim.closed_by ? (
-        <p className="muted">
-          Closed by {detail.claim.closed_by}: {detail.claim.resolution}
-        </p>
-      ) : (
-        <>
-          <p className="muted">
-            {detail.claim.claimed_by ? `Claimed by ${detail.claim.claimed_by}` : 'Nobody has it yet.'}
-          </p>
-          <div className="row">
-            {!mine && <button onClick={() => void run('claim')}>Claim</button>}
-            {mine && (
-              <>
-                <input
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Note (required)"
-                  aria-label="Staff note"
-                />
-                <button disabled={!note.trim()} onClick={() => void run('release', { note })}>
-                  Release
-                </button>
-                <button
-                  disabled={!note.trim()}
-                  onClick={() => void run('close', { resolution: 'resolved_by_staff', note })}
-                >
-                  Close
-                </button>
-              </>
-            )}
-          </div>
-        </>
-      )}
-      {error && <p className="bad">{error}</p>}
-    </section>
-  )
-}
-
 export function CaseView({ caseId }: { caseId: string }) {
   const [nonce, setNonce] = useState(0)
   const [detail, error] = usePolling(() => caseDetail(caseId), [caseId, nonce])
@@ -301,13 +213,14 @@ export function CaseView({ caseId }: { caseId: string }) {
             {detail.order_number ?? 'No order'} · {detail.item ?? detail.issue_type ?? ''}
           </h2>
           <p className="muted">
-            {detail.customer ?? 'Customer'} · {detail.issue_type}
+            <bdi>{detail.customer ?? 'Customer'}</bdi> · {detail.issue_type}
             {detail.quantity ? ` · quantity ${detail.quantity}` : ''} · {detail.language}
           </p>
         </div>
         <span className={stateClass(detail.state)}>{detail.state}</span>
       </header>
       <Pipeline state={detail.state} />
+      <StaffDesk detail={detail} onDone={() => setNonce((n) => n + 1)} />
       {detail.description && <blockquote dir="auto">{detail.description}</blockquote>}
       <div className="grid2">
         <section className="card">
@@ -358,7 +271,6 @@ export function CaseView({ caseId }: { caseId: string }) {
           ))}
         </div>
       )}
-      <StaffDesk detail={detail} onDone={() => setNonce((n) => n + 1)} />
       <section className="card">
         <h3>Live timeline</h3>
         <Timeline entries={detail.timeline} />
@@ -367,35 +279,36 @@ export function CaseView({ caseId }: { caseId: string }) {
   )
 }
 
-export function Operations({ focus, live = false }: { focus?: string | null; live?: boolean }) {
+/** Every case, newest first. Until one is picked, the newest is followed live. */
+export function Operations() {
   const [cases, error] = usePolling(listCases, [])
   const [selected, setSelected] = useState<string | null>(null)
-  const chosen = live ? (focus ?? null) : (selected ?? cases?.[0]?.case_id ?? null)
+  const chosen = selected ?? cases?.[0]?.case_id ?? null
   return (
     <div className="ops">
-      {!live && (
-        <aside className="panel ops__list">
-          <header className="panel__head">
-            <div>
-              <p className="eyebrow">Operations</p>
-              <h2>All cases</h2>
-            </div>
-            <span className="live">● live</span>
-          </header>
-          {error && <p className="bad">API: {error}</p>}
-          <CaseList cases={cases ?? []} selected={chosen} onSelect={setSelected} />
-        </aside>
-      )}
-      <section className="panel ops__detail">
+      <aside className="panel">
+        <header className="panel__head">
+          <h2>All cases</h2>
+          {selected ? (
+            <button className="ghost" onClick={() => setSelected(null)}>
+              Follow newest
+            </button>
+          ) : (
+            <span className="live">● following newest</span>
+          )}
+        </header>
+        {error && <p className="bad">API: {error}</p>}
+        <CaseList cases={cases ?? []} selected={chosen} onSelect={setSelected} />
+      </aside>
+      <section className="panel">
         {chosen ? (
-          <CaseView caseId={chosen} />
+          <CaseView key={chosen} caseId={chosen} />
         ) : (
           <div className="empty">
-            <p className="eyebrow">Waiting</p>
             <h2>No case yet</h2>
             <p className="muted">
-              The case appears here as soon as the customer confirms the complaint. Then watch the
-              policy decide and the agents investigate live.
+              A case appears here as soon as a customer confirms a complaint. Then watch the agents
+              work on it.
             </p>
           </div>
         )}

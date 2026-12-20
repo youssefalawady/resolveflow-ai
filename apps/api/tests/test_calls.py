@@ -34,7 +34,7 @@ async def shop_order(http: Any, name: str, scenario: str = "damaged") -> tuple[s
     ref = made.json()["customer_ref"]
     order = await http.post(
         "/demo/orders",
-        json={"sku": "SKU-SPEAKER", "quantity": 1, "scenario": scenario},
+        json={"items": [{"sku": "SKU-SPEAKER", "quantity": 1}], "scenario": scenario},
         headers={"X-Demo-Customer-Ref": ref},
     )
     assert order.status_code == 201, order.text
@@ -184,3 +184,28 @@ async def test_a_call_cannot_skip_or_forge_the_check(
             headers={"X-Demo-Customer-Ref": ref},
         )
         assert response.status_code == 422
+
+
+async def test_an_escalated_call_stays_open_for_staff(phone: Harness) -> None:
+    async with client() as http:
+        _, number = await shop_order(http, "Mona", "delivered")  # no evidence of any damage
+        digits = number.removeprefix("ORD-")
+        phone.agents_on(
+            {
+                CALLER: [details("Mona", digits, "السماعة مكسورة")],
+                INTAKE: [draft(number, "damaged")],
+            }
+        )
+        call = (await http.post("/calls/start")).json()
+        asked = await say(http, call["state"], f"أنا Mona والسماعة مكسورة في أوردر {digits}")
+        assert asked["state"]["stage"] == "confirm"
+        opened = await say(http, asked["state"], "أيوه")
+        assert opened["case"]["state"] == "ESCALATED"
+        assert "خليك معايا على الخط" in opened["say"]
+
+        # The caller's signed token, not a customer header, opens the desk for this call.
+        url = f"/desk/cases/{opened['case']['case_id']}"
+        token = {"X-Caller-Token": opened["state"]["caller"]}
+        sent = await http.post(f"{url}/messages", json={"text": "أنا معاك"}, headers=token)
+        assert sent.status_code == 201, sent.text
+        assert [m["text"] for m in sent.json()["messages"]] == ["أنا معاك"]

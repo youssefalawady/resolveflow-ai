@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,12 +51,27 @@ class CustomerOut(BaseModel):
     name: str
 
 
-class NewOrder(BaseModel):
+class CartItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sku: Annotated[str, StringConstraints(min_length=1, max_length=40)]
     quantity: Annotated[int, Field(strict=True, ge=1, le=5)] = 1
+
+
+class NewOrder(BaseModel):
+    """A cart: one order line per product."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: Annotated[list[CartItem], Field(min_length=1, max_length=20)]
     scenario: Scenario = "delivered"
+
+    @field_validator("items")
+    @classmethod
+    def one_line_per_product(cls, items: list[CartItem]) -> list[CartItem]:
+        if len({item.sku for item in items}) != len(items):
+            raise ValueError("List each product once, with its quantity.")
+        return items
 
 
 class OrderLineOut(BaseModel):
@@ -167,12 +182,17 @@ async def my_orders(customer_ref: CustomerRef, session: Session) -> list[OrderOu
 async def new_order(
     body: NewOrder, customer_ref: CustomerRef, session: Session, now: Clock
 ) -> OrderOut:
-    if body.scenario == "missing_item" and body.quantity < 2:
+    if body.scenario == "missing_item" and sum(item.quantity for item in body.items) < 2:
         raise HTTPException(status_code=422, detail="A missing item needs a quantity of 2 or more.")
     async with session.begin():
         customer = await owner(session, customer_ref)
-        product = await session.get(InventoryItem, body.sku)
-        if product is None:
+        products = {
+            product.sku: product
+            for product in await session.scalars(
+                select(InventoryItem).where(InventoryItem.sku.in_([i.sku for i in body.items]))
+            )
+        }
+        if len(products) != len(body.items):
             raise HTTPException(status_code=422, detail="Unknown product.")
         number = f"ORD-{secrets.randbelow(90000) + 10000}"
         while await session.scalar(select(Order.id).where(Order.order_number == number)):
@@ -191,21 +211,24 @@ async def new_order(
             promised_delivery_at=promised,
             created_at=now,
         )
-        delivered = {
-            "late": 0,
-            "missing_item": body.quantity - 1,
-        }.get(body.scenario, body.quantity)
-        line = OrderLine(
-            id=uuid4(),
-            order_id=order.id,
-            line_no=1,
-            sku=product.sku,
-            description=product.description,
-            quantity=body.quantity,
-            unit_price_minor=product.unit_price_minor,
-            delivered_quantity=delivered,
-        )
-        total = body.quantity * product.unit_price_minor + DELIVERY_FEE_MINOR
+        # The missing piece comes off the product with the most pieces.
+        most = max(range(len(body.items)), key=lambda index: body.items[index].quantity)
+        lines = []
+        for index, item in enumerate(body.items):
+            short = body.scenario == "missing_item" and index == most
+            lines.append(
+                OrderLine(
+                    id=uuid4(),
+                    order_id=order.id,
+                    line_no=index + 1,
+                    sku=item.sku,
+                    description=products[item.sku].description,
+                    quantity=item.quantity,
+                    unit_price_minor=products[item.sku].unit_price_minor,
+                    delivered_quantity=0 if late else item.quantity - int(short),
+                )
+            )
+        total = sum(line.quantity * line.unit_price_minor for line in lines) + DELIVERY_FEE_MINOR
         payment = Payment(
             id=uuid4(),
             order_id=order.id,
@@ -230,7 +253,7 @@ async def new_order(
         )
         session.add(order)
         await session.flush()
-        session.add_all([line, payment, delivery])
+        session.add_all([*lines, payment, delivery])
     return OrderOut(
         order_number=number,
         status=order.status,
@@ -242,8 +265,9 @@ async def new_order(
             OrderLineOut(
                 description=line.description,
                 quantity=line.quantity,
-                delivered_quantity=delivered,
+                delivered_quantity=line.delivered_quantity,
                 unit_price_minor=line.unit_price_minor,
             )
+            for line in lines
         ],
     )

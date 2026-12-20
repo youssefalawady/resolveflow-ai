@@ -2,6 +2,27 @@
 
 Last updated: **18 December 2026**
 
+## Store and staff pages (20 December)
+
+- The web app is now two separate pages. `/` is the store: products, a cart that becomes one order
+  with a line per product, the customer's orders with the state of each complaint, and a round
+  button that opens the assistant (call or chat). It shows nothing internal. `/staff` is the
+  company: cases and agents live, the problems that need a person, inventory, orders, and the demo
+  setting for what happens to the next order (`/cases` still opens it).
+- A problem the assistant could not settle shows what it is, fixed steps for solving it per
+  escalation reason (`domain/staff_guide.py`, not model text), and the escalation agent's note.
+- Staff who hold the case and the customer can write to each other (`staff.message`,
+  `customer.message` events; `/staff/cases/{id}/message`, `/desk/cases`). On a call the line stays
+  open after the handoff: staff messages are spoken to the caller, and the caller's words go to
+  staff as text. Closing needs an answer for the customer; the staff note stays internal.
+- Staff actions still move no money or stock. A refund or replacement that staff promise is not
+  carried out by the system: that needs a team decision and its own idempotent action.
+- `POST /demo/orders` now takes `items` (a list of SKU and quantity) instead of one SKU.
+- Verified: 295 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint, build and
+  29 tests. Live in the browser with Claude Sonnet 5.5: cart order, complaint by chat, escalation,
+  staff answer and close, and the outcome in the store. Not yet verified: the handoff on a spoken
+  call through a real microphone.
+
 ## Web call (18 December)
 
 - Merged #14, #15 and #18 into `main`: the voice bridge to the complaint workflow (Nemotron ASR,
@@ -26,7 +47,7 @@ Last updated: **18 December 2026**
 - Verified: 287 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint and 24
   tests. Live by text with Claude Sonnet 5.5: a caller saying "منى" matched customer "Mona", then
   intake, confirmation and offers. Not yet verified: a spoken call through a real microphone.
-- Still open: a staff member taking over a live call, a phone number (Twilio Media Streams is the
+- Still open: a phone number (Twilio Media Streams is the
   proposed route), deployment, rehearsal, CP3 owner review and the hosted-model evaluation budget.
 
 

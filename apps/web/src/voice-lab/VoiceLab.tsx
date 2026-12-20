@@ -190,7 +190,7 @@ export function VoiceLab() {
   return (
     <main className="voice-shell">
       <section className="voice-lab" aria-labelledby="voice-title">
-        <a className="back-link" href="/">← Foundation</a>
+        <a className="back-link" href="/staff">← Staff</a>
         <p className="eyebrow">Checkpoint 3 · Disposable experiment</p>
         <h1 id="voice-title">Voice feasibility lab</h1>
         <p className="hero__summary">Record one consented clip in memory, replay the exact same audio to both providers, and compare fields and latency.</p>

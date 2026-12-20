@@ -149,6 +149,55 @@ export type CaseDetail = {
   reconciliation: { escalate?: boolean; reason?: string | null; notes?: string[] } | null
   claim: Claim
   timeline: TimelineEntry[]
+  guide?: { problem: string; steps: string[] } | null
+  messages?: DeskMessage[]
+}
+
+export type DeskMessage = { sequence: number; sender: 'customer' | 'staff'; text: string; at: string }
+
+/** What the customer may know about a complaint that a person took over. */
+export type DeskStatus = {
+  case_id: string
+  state: string
+  with_staff: boolean
+  closed: boolean
+  messages: DeskMessage[]
+}
+
+export type MyComplaint = DeskStatus & { order_number: string | null; issue_type: string }
+
+export type QueueItem = {
+  case_id: string
+  case_number: string
+  order_number: string | null
+  customer: string
+  reason: string | null
+  problem: string
+  priority: string
+  escalated_at: string | null
+  claim: Claim
+}
+
+export type StockItem = {
+  sku: string
+  description: string
+  unit_price_minor: number
+  on_hand: number
+  reserved: number
+  available: number
+}
+
+export type StaffOrder = {
+  order_number: string
+  customer: string
+  currency: string
+  lines: { description: string; quantity: number; delivered_quantity: number }[]
+  delivery: string | null
+  carrier_damage: boolean
+  packing_exception: boolean
+  paid_minor: number
+  refunded_minor: number
+  replacements: string[]
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -232,7 +281,7 @@ export async function caseDetail(caseId: string): Promise<CaseDetail> {
 
 export async function staffAction(
   caseId: string,
-  action: 'claim' | 'release' | 'close',
+  action: 'claim' | 'release' | 'close' | 'message',
   body: Record<string, unknown> = {},
 ): Promise<void> {
   const response = await fetch(`/api/staff/cases/${caseId}/${action}`, {
@@ -242,6 +291,65 @@ export async function staffAction(
   })
   await readJson<unknown>(response)
 }
+
+async function staffGet<T>(path: string): Promise<T> {
+  return readJson<T>(await fetch(`/api/staff/${path}`, { headers: staffHeaders }))
+}
+
+export const staffQueue = async () => (await staffGet<{ items: QueueItem[] }>('queue')).items
+export const inventory = () => staffGet<StockItem[]>('inventory')
+export const staffOrders = () => staffGet<StaffOrder[]>('orders')
+
+// On a call the customer is whoever the call identified; otherwise it is the store's customer.
+function deskHeaders(caller?: string | null): Record<string, string> {
+  return caller
+    ? { 'X-Caller-Token': caller }
+    : { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'] }
+}
+
+export async function deskStatus(caseId: string, caller?: string | null): Promise<DeskStatus> {
+  return readJson<DeskStatus>(
+    await fetch(`/api/desk/cases/${caseId}`, { headers: deskHeaders(caller) }),
+  )
+}
+
+export async function sayToStaff(
+  caseId: string,
+  text: string,
+  caller?: string | null,
+): Promise<DeskStatus> {
+  const response = await fetch(`/api/desk/cases/${caseId}/messages`, {
+    method: 'POST',
+    headers: { ...deskHeaders(caller), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text.slice(0, 1000) }),
+  })
+  return readJson<DeskStatus>(response)
+}
+
+export async function myComplaints(): Promise<MyComplaint[]> {
+  return readJson<MyComplaint[]>(await fetch('/api/desk/cases', { headers: deskHeaders() }))
+}
+
+/** The products picked so far, and how many of each. */
+export type Cart = Record<string, number>
+
+const CART_KEY = 'resolveflow.cart'
+
+export function loadCart(): Cart {
+  try {
+    return (JSON.parse(localStorage.getItem(CART_KEY) ?? '{}') as Cart | null) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+export const saveCart = (cart: Cart) => localStorage.setItem(CART_KEY, JSON.stringify(cart))
+
+const SCENARIO_KEY = 'resolveflow.scenario'
+
+/** What will happen to the next order placed in the store: a demo setting of the staff page. */
+export const loadScenario = () => localStorage.getItem(SCENARIO_KEY) ?? 'damaged'
+export const saveScenario = (scenario: string) => localStorage.setItem(SCENARIO_KEY, scenario)
 
 export function money(minor: number, currency: string): string {
   const amount = (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -272,14 +380,17 @@ export async function myOrders(): Promise<ShopOrder[]> {
   return readJson<ShopOrder[]>(response)
 }
 
-export async function placeOrder(sku: string, quantity: number, scenario: string): Promise<ShopOrder> {
+export async function placeOrder(cart: Cart, scenario: string): Promise<ShopOrder> {
   const response = await fetch('/api/demo/orders', {
     method: 'POST',
     headers: {
       'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'],
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ sku, quantity, scenario }),
+    body: JSON.stringify({
+      items: Object.entries(cart).map(([sku, quantity]) => ({ sku, quantity })),
+      scenario,
+    }),
   })
   return readJson<ShopOrder>(response)
 }

@@ -2,21 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 
 import {
   callTurn,
-  caseDetail,
   converse,
+  deskStatus,
   hear,
-  money,
+  sayToStaff,
   speak,
   startCall,
   type DialogReply,
   type DialogState,
-  type TimelineEntry,
 } from './api'
 import { openListener, ring, type Listener } from './call'
-import { Shop } from './Shop'
 import { record, type Recording } from './recorder'
 
-type Line = { who: 'customer' | 'agent' | 'error' | 'activity'; text: string; meta?: string }
+type Line = { who: 'customer' | 'agent' | 'staff' | 'error' | 'activity'; text: string }
 
 const GREETING = 'أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.\nHi! Tell me what went wrong with your order.'
 
@@ -29,15 +27,6 @@ function within<T>(ms: number, step: string, work: Promise<T>): Promise<T> {
     work,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`${step} took over ${ms / 1000}s`)), ms)),
   ])
-}
-
-const STAGES: Record<string, string> = {
-  identify: 'التعرّف عليك',
-  intake: 'فهم الشكوى',
-  confirm: 'تأكيد',
-  choose: 'اختيار الحل',
-  confirm_choice: 'تأكيد الحل',
-  done: 'خلصت',
 }
 
 type CallState = 'off' | 'ringing' | 'speaking' | 'listening' | 'thinking'
@@ -55,62 +44,30 @@ function clock(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-const WHO: Record<string, string> = {
-  coordinator: '🧭 Coordinator',
-  order_investigator: '📦 Order investigator',
-  warehouse: '🏬 Warehouse',
-  finance: '💳 Finance',
-  policy_checker: '📜 Policy checker',
-  escalation: '🙋 Escalation',
-  reconciler: '⚖️ Reconciler',
-}
+const DESK_POLL_MS = 1500
 
-/** One chat line for a case event worth showing the audience; null for the rest. */
-function activity(entry: TimelineEntry): string | null {
-  const d = entry.detail as Record<string, unknown>
-  switch (entry.event_type) {
-    case 'case.policy_evaluated':
-      return `📐 Policy (code): ${d.eligible ? 'eligible' : 'not eligible'} · ${((d.reason_codes as string[]) ?? []).join(', ')}`
-    case 'case.proposals':
-      return `🧾 Offers: ${((d.proposals as { remedy: string; amount_minor: number; currency: string }[]) ?? [])
-        .map((x) => `${x.remedy}${x.amount_minor ? ` ${money(x.amount_minor, x.currency)}` : ''}`)
-        .join(' · ')}`
-    case 'agent.plan':
-      return `${WHO.coordinator}: sends ${((d.roles as string[]) ?? []).map((r) => WHO[r] ?? r).join(', ')} to investigate`
-    case 'agent.finding':
-      return `${WHO[entry.actor_id] ?? entry.actor_id} ✓ ${String(d.summary ?? '')}`
-    case 'agent.role_failed':
-      return `${WHO[String(d.role)] ?? String(d.role)} ✕ failed`
-    case 'agent.reconciled':
-      return d.escalate
-        ? `${WHO.reconciler}: findings conflict → escalate (${d.reason})`
-        : `${WHO.reconciler}: findings agree, no escalation`
-    case 'case.transitioned':
-      return d.to === 'ESCALATED' || d.to === 'RESOLVED' || d.to === 'EXECUTE'
-        ? `🔁 Case ${d.from} → ${d.to}`
-        : null
-    default:
-      if (entry.event_type === 'action.succeeded')
-        return `🏦 Departments: ${d.action_type} done (attempt ${d.attempt_no ?? 1})`
-      if (entry.event_type === 'action.failed') return `🏦 Departments: ${d.action_type} failed`
-      return null
-  }
-}
-
-export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
+/**
+ * The customer's chat and call with the assistant. When the assistant hands the complaint to a
+ * person, the same chat or call goes on with that person. Nothing internal is shown here: the
+ * agents, the policy and the reasons are on the staff page.
+ */
+export function Conversation() {
   const [lines, setLines] = useState<Line[]>([{ who: 'agent', text: GREETING }])
-  const [state, setState] = useState<DialogState | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [voiceOn, setVoiceOn] = useState(true)
-  const [voice, setVoice] = useState('')
   const recording = useRef<Recording | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
   // On a call, replies play through the listener's Web Audio context (see Listener.context).
   const stopSound = useRef<(() => void) | null>(null)
   const soundTrouble = useRef(false)
   const bottom = useRef<HTMLDivElement | null>(null)
+  // The complaint a person has, and which of their messages are already in the chat.
+  const desk = useRef<{ caseId: string; caller: string | null } | null>(null)
+  const [deskCase, setDeskCase] = useState<string | null>(null)
   const shown = useRef<Set<number>>(new Set())
+  // On a call everything is spoken one after another, whoever it comes from.
+  const speech = useRef<Promise<void>>(Promise.resolve())
   const stateNow = useRef<DialogState | null>(null)
   const listener = useRef<Listener | null>(null)
   const inCall = useRef(false)
@@ -120,11 +77,11 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   const [callStarted, setCallStarted] = useState(0)
   const [now, setNow] = useState(0)
   const [level, setLevel] = useState(0)
-  const caseId = state?.case_id ?? null
 
-  function remember(next: DialogState | null) {
-    stateNow.current = next
-    setState(next)
+  function follow(next: { caseId: string; caller: string | null } | null) {
+    shown.current = new Set()
+    desk.current = next
+    setDeskCase(next?.caseId ?? null)
   }
 
   // While on a call: the call timer and the microphone meter.
@@ -137,31 +94,51 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     return () => clearInterval(timer)
   }, [call])
 
-  // Follow the case: every agent step and workflow step appears in the chat as it happens.
+  // A person has the complaint: show, and on a call speak, what they say until they close it.
   useEffect(() => {
-    if (!caseId) return
+    if (!deskCase) return
     let alive = true
-    const tick = () =>
-      caseDetail(caseId)
-        .then((detail) => {
+    let asking = false
+    const tick = async () => {
+      const target = desk.current
+      if (asking || !target) return
+      asking = true
+      try {
+        const status = await deskStatus(target.caseId, target.caller)
+        for (const message of status.messages) {
           if (!alive) return
-          const fresh: Line[] = []
-          for (const entry of detail.timeline) {
-            if (shown.current.has(entry.sequence)) continue
-            shown.current.add(entry.sequence)
-            const text = activity(entry)
-            if (text) fresh.push({ who: 'activity', text })
+          if (shown.current.has(message.sequence)) continue
+          shown.current.add(message.sequence)
+          if (message.sender === 'customer') continue // already in the chat
+          setLines((all) => [...all, { who: 'staff', text: message.text }])
+          if (!inCall.current) say(message.text)
+          else {
+            await speakOnCall(message.text)
+            if (alive && inCall.current && !status.closed) {
+              setCall('listening')
+              listener.current?.resume()
+            }
           }
-          if (fresh.length) setLines((all) => [...all, ...fresh])
-        })
-        .catch(() => undefined)
+        }
+        if (alive && status.closed) {
+          setLines((all) => [...all, { who: 'activity', text: 'الشكوى اتقفلت.' }])
+          follow(null)
+          if (inCall.current) hangUp()
+        }
+      } catch {
+        // the next poll tries again
+      } finally {
+        asking = false
+      }
+    }
     void tick()
-    const timer = setInterval(tick, 1500)
+    const timer = setInterval(() => void tick(), DESK_POLL_MS)
     return () => {
       alive = false
       clearInterval(timer)
     }
-  }, [caseId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deskCase])
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ behavior: 'smooth' })
@@ -176,7 +153,8 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   function troubleWithSound(reason: string) {
     if (soundTrouble.current) return
     soundTrouble.current = true
-    setLines((all) => [...all, { who: 'error', text: 'صوت مصطفى ما اشتغلش في المتصفح ده.', meta: reason }])
+    console.warn(`Reply not played: ${reason}`)
+    setLines((all) => [...all, { who: 'error', text: 'الصوت مش شغّال في المتصفح ده، بس تقدر تقرا الرد هنا.' }])
   }
 
   async function playThrough(context: AudioContext, sound: Blob) {
@@ -223,7 +201,6 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       troubleWithSound('TTS returned no audio')
       return
     }
-    setVoice(spoken.provider === 'elevenlabs' ? 'ElevenLabs' : spoken.provider || 'TTS')
     const context = inCall.current ? (listener.current?.context ?? null) : null
     if (context) {
       try {
@@ -268,13 +245,20 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
   async function send(
     text: string,
     alternatives: string[] = [],
-    meta?: string,
     live: () => boolean = () => true,
   ): Promise<DialogReply | null> {
     if (!text.trim()) return null
-    setLines((all) => [...all, { who: 'customer', text, meta }])
+    setLines((all) => [...all, { who: 'customer', text }])
+    const person = desk.current
+    if (person) {
+      setBusy(null)
+      await sayToStaff(person.caseId, text, person.caller).catch((error: Error) => {
+        console.warn(`Message to staff failed: ${error.message}`)
+        setLines((all) => [...all, { who: 'error', text: 'رسالتك ما وصلتش. جرّب تاني.' }])
+      })
+      return null
+    }
     setBusy('بيفكّر...')
-    const started = performance.now()
     const current = stateNow.current
     // A call (and what follows it) runs as the caller it identified, not the page's profile.
     const onCall = current !== null && (current.stage === 'identify' || Boolean(current.caller))
@@ -284,59 +268,42 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
           ? await callTurn(text, current, alternatives)
           : await converse(text, current, alternatives)
       if (!live()) return null // the call this belonged to has ended
-      if (onCall && !current?.caller && reply.state.caller) {
-        setLines((all) => [
-          ...all,
-          {
-            who: 'activity',
-            text: `🪪 Identity check: name + ${reply.state.caller_order} match the order's customer → caller verified`,
-          },
-        ])
-      }
-      remember(reply.state)
-      if (reply.case) onCase(reply.case.case_id)
-      const fields = reply.intake?.fields
-      if (fields && reply.state.stage !== 'done' && !reply.case) {
-        const known = [fields.order_number, fields.issue_type, fields.quantity ? `qty ${fields.quantity}` : null]
-          .filter(Boolean)
-          .join(' · ')
-        setLines((all) => [
-          ...all,
-          {
-            who: 'activity',
-            text: `🧠 Intake agent: ${known || 'still missing details'}${reply.intake?.ready ? ' → ready to confirm' : ''}`,
-          },
-        ])
-      }
-      const seconds = ((performance.now() - started) / 1000).toFixed(1)
-      const stage = STAGES[reply.state.stage] ?? reply.state.stage
-      const caseState = reply.case ? ` · ${reply.case.state}` : ''
-      setLines((all) => [
-        ...all,
-        { who: 'agent', text: reply.say, meta: `${stage}${caseState} · ${seconds}s` },
-      ])
+      stateNow.current = reply.state
+      setLines((all) => [...all, { who: 'agent', text: reply.say }])
       setBusy(null)
-      if (!inCall.current) say(reply.say)
+      if (!inCall.current) {
+        say(reply.say)
+        handOver(reply)
+      }
       return reply
     } catch (error) {
       if (!live()) return null
+      console.warn(`Turn failed: ${(error as Error).message}`)
       setLines((all) => [
         ...all,
-        {
-          who: 'error',
-          text: 'معلش، حصلت مشكلة وإحنا بنكمّل. جرّب تاني، أو قول «موظف».',
-          meta: String((error as Error).message),
-        },
+        { who: 'error', text: 'معلش، حصلت مشكلة وإحنا بنكمّل. جرّب تاني، أو قول «موظف».' },
       ])
       setBusy(null)
       return null
     }
   }
 
-  async function speakOnCall(text: string) {
-    setCall('speaking')
-    listener.current?.pause()
-    await play(text)
+  /** Go on with a person when the assistant passed the complaint to one. */
+  function handOver(reply: DialogReply): boolean {
+    if (reply.case?.state !== 'ESCALATED') return false
+    follow({ caseId: reply.case.case_id, caller: reply.state.caller ?? null })
+    return true
+  }
+
+  function speakOnCall(text: string): Promise<void> {
+    const id = callId.current
+    speech.current = speech.current.then(async () => {
+      if (!inCall.current || callId.current !== id) return
+      setCall('speaking')
+      listener.current?.pause()
+      await play(text)
+    })
+    return speech.current
   }
 
   function hangUp() {
@@ -368,8 +335,8 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
     const id = (callId.current += 1)
     const live = () => inCall.current && callId.current === id
     inCall.current = true
-    shown.current = new Set()
-    remember(null)
+    follow(null)
+    stateNow.current = null
     setLines([{ who: 'activity', text: '📞 بتتصل بمصطفى، المساعد الذكي...' }])
     setCallStarted(Date.now())
     setCall('ringing')
@@ -378,11 +345,13 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       if (!live()) return
       const hello = await startCall()
       if (!live()) return
-      remember(hello.state)
-      setLines((all) => [...all, { who: 'agent', text: hello.say, meta: `📞 ${STAGES.identify}` }])
+      stateNow.current = hello.state
+      setLines((all) => [...all, { who: 'agent', text: hello.say }])
       await speakOnCall(hello.say)
       if (!live()) return
       while (live()) {
+        await speech.current
+        if (!live()) break
         setCall('listening')
         opened.resume()
         const wav = await opened.next()
@@ -396,16 +365,18 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
           setBusy(null)
           continue
         }
-        const meta = `🎤 ${heard.language}${heard.alternatives.length ? ` · ${heard.alternatives.join(' | ')}` : ''}`
-        const reply = await send(heard.text, heard.alternatives, meta, live)
+        const reply = await send(heard.text, heard.alternatives, live)
         if (!reply || !live()) continue
         await speakOnCall(reply.say)
-        if (reply.state.stage === 'done') break
+        if (!live()) break
+        // Handed to a person: the line stays open and the caller talks with them.
+        if (!handOver(reply) && reply.state.stage === 'done') break
       }
       if (!live()) return
     } catch (error) {
       if (!live()) return
-      setLines((all) => [...all, { who: 'error', text: String((error as Error).message) }])
+      console.warn(`Call failed: ${(error as Error).message}`)
+      setLines((all) => [...all, { who: 'error', text: 'المكالمة اتقطعت. جرّب تتصل تاني.' }])
     }
     hangUp()
   }
@@ -417,10 +388,10 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
       setBusy('بيسمع...')
       try {
         const heard = await hear(wav)
-        const meta = `🎤 ${heard.language}${heard.alternatives.length ? ` · ${heard.alternatives.join(' | ')}` : ''}`
-        await send(heard.text, heard.alternatives, meta)
+        await send(heard.text, heard.alternatives)
       } catch (error) {
-        setLines((all) => [...all, { who: 'error', text: String((error as Error).message) }])
+        console.warn(`Recording not understood: ${(error as Error).message}`)
+        setLines((all) => [...all, { who: 'error', text: 'ما سمعتش كويس. جرّب تاني.' }])
         setBusy(null)
       }
       return
@@ -436,20 +407,16 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
 
   function restart() {
     hangUp()
-    shown.current = new Set()
-    remember(null)
+    follow(null)
+    stateNow.current = null
     setLines([{ who: 'agent', text: GREETING }])
     say('أهلاً بيك! قولّي إيه المشكلة في الأوردر بتاعك.')
   }
 
   const listening = recording.current !== null
   return (
-    <section className="panel conversation" aria-label="Customer conversation">
+    <section className="conversation" aria-label="Assistant">
       <header className="panel__head">
-        <div>
-          <p className="eyebrow">Customer</p>
-          <h2>المحادثة</h2>
-        </div>
         {call === 'off' ? (
           <button type="button" className="call-button" onClick={() => void startTheCall()}>
             📞 اتصل بمصطفى
@@ -461,13 +428,9 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         )}
         <label className="toggle">
           <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
-          صوت {voice && <span className="chip">{voice}</span>}
+          صوت
         </label>
       </header>
-      <details className="orders" open>
-        <summary>أوردراتي</summary>
-        <Shop onProfile={() => restart()} />
-      </details>
       {call !== 'off' && (
         <div className={`callbar callbar--${call}`} role="status">
           <span className="callbar__dot" />
@@ -482,7 +445,7 @@ export function Conversation({ onCase }: { onCase: (caseId: string) => void }) {
         {lines.map((line, index) => (
           <div key={index} className={`bubble bubble--${line.who}`} dir="auto">
             <p>{line.text}</p>
-            {line.meta && <small>{line.meta}</small>}
+            {line.who === 'staff' && <small>موظف خدمة العملاء</small>}
           </div>
         ))}
         {busy && <div className="typing">{busy}</div>}

@@ -59,7 +59,9 @@ function route(url: string, init?: RequestInit): Response {
     return json({ items: [{ ...CASE, created_at: '2026-12-17T10:00:00Z', updated_at: '2026-12-17T10:00:00Z', agents_done: 1, agents_planned: 2 }] })
   }
   if (url.startsWith('/api/staff/cases/')) return json(CASE)
-  if (url === '/api/demo/catalog') return json([{ sku: 'SKU-LAMP', description: 'Desk lamp', unit_price_minor: 60000, available: 4 }])
+  if (url === '/api/staff/queue') return json({ items: [] })
+  if (url === '/api/desk/cases') return json([])
+  if (url === '/api/demo/catalog') return json([{ sku: 'SKU-LAMP', description: 'Desk lamp', unit_price_minor: 60000, available: 4 }, { sku: 'SKU-SPEAKER', description: 'Bluetooth speaker', unit_price_minor: 150000, available: 5 }])
   if (url === '/api/demo/scenarios') return json({ damaged: 'Delivered damaged', late: 'Late' })
   if (url === '/api/demo/customers') return json({ customer_ref: 'WEB-ABC', name: 'Mona' }, 201)
   if (url === '/api/demo/orders' && init?.method === 'POST') {
@@ -84,65 +86,83 @@ afterEach(() => {
   window.history.pushState(null, '', '/')
 })
 
-describe('App', () => {
-  it('runs a conversation and shows the case it opened with its agents', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-      route(String(input), init),
-    )
-    render(<App />)
-    expect(screen.getByText(/قولّي إيه المشكلة/)).toBeVisible()
-    fireEvent.click(screen.getByLabelText(/صوت/)) // no audio in tests
-    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'الكاتل وصلني مكسور' } })
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }))
-    expect(await screen.findByText('سجّلنا شكوتك. تحب نرجّعلك 900 جنيه؟')).toBeVisible()
-    expect(await screen.findByText('Delivered with carrier damage.')).toBeVisible()
-    expect(screen.getByText(/working/)).toBeVisible()
-    expect(screen.getByText(/900 EGP/)).toBeVisible()
-    expect(screen.getByText(/Plan round 0: order_investigator, warehouse/)).toBeVisible()
-  })
+const DIALOG = { stage: 'identify', said: [], fields: null, language: null, case_id: null, proposal_id: null, history: [] }
 
-  it('lists every case on the operations page', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-      route(String(input), init),
-    )
-    window.history.pushState(null, '', '/cases')
-    render(<App />)
-    expect(await screen.findByRole('heading', { name: 'All cases' })).toBeVisible()
-    await waitFor(() => expect(screen.getAllByText('ORD-4572').length).toBeGreaterThan(0))
-    expect(screen.getByText('agents 1/2')).toBeVisible()
+function serve(answer: (url: string, init?: RequestInit) => Response | Promise<Response> | null) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input)
+    return (await answer(url, init)) ?? route(url, init)
   })
+}
 
-  it('makes a tester and an order, shows agents in the chat, and keeps it across pages', async () => {
-    const withFinding = {
-      ...CASE,
-      timeline: [
-        ...CASE.timeline,
-        { sequence: 2, event_type: 'agent.finding', actor_type: 'agent', actor_id: 'warehouse', occurred_at: '2026-12-17T10:00:05Z', detail: { summary: 'No lamp in stock.' } },
-      ],
-    }
+function openHelp() {
+  fireEvent.click(screen.getByRole('button', { name: 'محتاج مساعدة؟' }))
+}
+
+describe('Store', () => {
+  it('takes an order, then a complaint in the assistant panel, as that customer', async () => {
     const calls: string[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      calls.push(`${init?.method ?? 'GET'} ${url} ${new Headers(init?.headers).get('X-Demo-Customer-Ref') ?? ''}`)
-      return url.startsWith('/api/staff/cases/') ? json(withFinding) : route(url, init)
+    serve((url, init) => {
+      const who = new Headers(init?.headers).get('X-Demo-Customer-Ref') ?? ''
+      calls.push(`${init?.method ?? 'GET'} ${url} ${who} ${String(init?.body ?? '')}`)
+      return null
     })
+    localStorage.setItem('resolveflow.scenario', 'late')
     render(<App />)
-    fireEvent.click(screen.getByLabelText(/صوت/))
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Mona' } })
+    fireEvent.change(screen.getByLabelText('اسمك'), { target: { value: 'Mona' } })
     fireEvent.click(screen.getByRole('button', { name: 'ابدأ' }))
-    fireEvent.click(await screen.findByRole('button', { name: '+ أوردر جديد' }))
-    await screen.findByRole('option', { name: /Desk lamp/ })
-    fireEvent.click(screen.getByRole('button', { name: 'اطلب' }))
+    expect(await screen.findByText(/أهلاً يا Mona/)).toBeVisible()
+    fireEvent.click(await screen.findByRole('button', { name: 'ضيف Desk lamp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'زوّد Desk lamp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'ضيف Bluetooth speaker' }))
+    fireEvent.click(screen.getByRole('button', { name: '🛒 السلة 3' }))
+    expect(screen.getByText('2,750 جنيه')).toBeVisible() // 2 × 600 + 1500 + 50 delivery
+    fireEvent.click(screen.getByRole('button', { name: 'أكّد الأوردر' }))
     expect(await screen.findByText('ORD-55555')).toBeVisible()
+    const order = calls.find((c) => c.startsWith('POST /api/demo/orders WEB-ABC'))
+    expect(order).toContain('[{"sku":"SKU-LAMP","quantity":2},{"sku":"SKU-SPEAKER","quantity":1}]')
+    expect(order).toContain('"scenario":"late"')
+    expect(localStorage.getItem('resolveflow.cart')).toBe('{}')
+
+    openHelp()
+    fireEvent.click(screen.getByLabelText(/صوت/)) // no audio in tests
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'اللمبة بايظة' } })
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }))
-    expect(await screen.findByText(/🏬 Warehouse ✓ No lamp in stock./)).toBeVisible()
+    expect(await screen.findByText('سجّلنا شكوتك. تحب نرجّعلك 900 جنيه؟')).toBeVisible()
     expect(calls.some((c) => c.startsWith('POST /api/complaints/conversation WEB-ABC'))).toBe(true)
-    fireEvent.click(screen.getByRole('link', { name: 'Cases & agents' }))
-    fireEvent.click(screen.getByRole('link', { name: 'Live demo' }))
-    expect(screen.getByText('اللمبة بايظة')).toBeVisible()
+    expect(calls.some((c) => c.includes('/api/staff/'))).toBe(false) // nothing internal is loaded
+    expect(screen.queryByText(/AWAITING_AGREEMENT/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'اقفل المساعدة' }))
+    openHelp()
+    expect(screen.getByText('اللمبة بايظة')).toBeVisible() // the chat is kept
   })
 
+  it('asks for a name before ordering', async () => {
+    serve(() => null)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'ضيف Desk lamp' }))
+    fireEvent.click(screen.getByRole('button', { name: '🛒 السلة 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'أكّد الأوردر' }))
+    expect(screen.getByRole('status')).toHaveTextContent('اكتب اسمك')
+  })
+
+  it('shows how a complaint ended', async () => {
+    localStorage.setItem('resolveflow.profile', JSON.stringify({ customer_ref: 'WEB-ABC', name: 'Mona' }))
+    const order = { order_number: 'ORD-1', status: 'DELIVERED', placed_at: '2026-12-11T10:00:00Z', total_minor: 65000, currency: 'EGP', delivery: 'DELIVERED', lines: [] }
+    const message = { sequence: 9, sender: 'staff', text: 'هنبعتلك واحدة جديدة', at: '2026-12-20T10:00:00Z' }
+    serve((url) => {
+      if (url === '/api/demo/orders') return json([order])
+      if (url === '/api/desk/cases')
+        return json([{ case_id: 'c-9', state: 'ESCALATED', with_staff: false, closed: true, messages: [message], order_number: 'ORD-1', issue_type: 'damaged' }])
+      return null
+    })
+    render(<App />)
+    expect(await screen.findByText('الشكوى: اتقفلت: هنبعتلك واحدة جديدة')).toBeVisible()
+  })
+})
+
+describe('Calls', () => {
   it('rings the assistant, which checks who is calling before the complaint', async () => {
     callerSays.left = 1
     callerSays.hold = false
@@ -160,10 +180,10 @@ describe('App', () => {
       return route(url, init)
     })
     render(<App />)
+    openHelp()
     fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
     expect(await screen.findByText(/معاك مصطفى المساعد الذكي/)).toBeVisible()
     expect(await screen.findByText('أنا منى ورقم الأوردر 55555')).toBeVisible()
-    expect(await screen.findByText(/caller verified/)).toBeVisible()
     expect(await screen.findByText(/لقيت الأوردر رقم ORD-55555/)).toBeVisible()
     expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
     expect(turns[0].state.stage).toBe('identify')
@@ -182,6 +202,7 @@ describe('App', () => {
       return route(url, init)
     })
     render(<App />)
+    openHelp()
     fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
     expect(await screen.findByText('أنا عمر')).toBeVisible() // the first call is waiting on its reply
     fireEvent.click(screen.getByRole('button', { name: '📴 إنهاء المكالمة' }))
@@ -193,5 +214,113 @@ describe('App', () => {
     expect(screen.getByText(/بسمعك/)).toBeVisible()
     expect(screen.getByRole('button', { name: '📴 إنهاء المكالمة' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '📴 إنهاء المكالمة' }))
+  })
+
+  it('keeps the line open when a person takes over, as the caller the call identified', async () => {
+    callerSays.left = 2
+    callerSays.hold = true
+    const texts = ['عايز أكلم موظف', 'أيوه معاك']
+    const desk = { case_id: 'c-1', state: 'ESCALATED', with_staff: true, closed: false, messages: [] as object[] }
+    const said: string[] = []
+    const tokens = new Set<string | null>()
+    serve((url, init) => {
+      if (url === '/api/calls/start') return json({ state: DIALOG, say: 'أهلاً بيك' })
+      if (url === '/api/complaints/speech') return json({ text: texts.shift() ?? '', language: 'ar', alternatives: [] })
+      if (url === '/api/calls/turn')
+        return json({ state: { ...DIALOG, stage: 'done', caller: 'WEB-ABC.sig' }, say: 'حوّلنا شكوتك لموظف', case: { case_id: 'c-1', state: 'ESCALATED', state_version: 3 } })
+      if (url.startsWith('/api/desk/cases/c-1')) {
+        tokens.add(new Headers(init?.headers).get('X-Caller-Token'))
+        if (init?.method === 'POST') said.push((JSON.parse(String(init.body)) as { text: string }).text)
+        return json(desk)
+      }
+      return null
+    })
+    render(<App />)
+    openHelp()
+    fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
+    expect(await screen.findByText('حوّلنا شكوتك لموظف')).toBeVisible()
+    await waitFor(() => expect(said).toEqual(['أيوه معاك'])) // goes to the person, not the model
+    expect(screen.getByRole('button', { name: '📴 إنهاء المكالمة' })).toBeVisible()
+    const at = '2026-12-20T10:00:00Z'
+    desk.messages = [{ sequence: 7, sender: 'staff', text: 'معاك آنا من خدمة العملاء', at }]
+    expect(await screen.findByText('معاك آنا من خدمة العملاء', {}, { timeout: 4000 })).toBeVisible()
+    desk.messages.push({ sequence: 9, sender: 'staff', text: 'حلّيناها', at })
+    desk.closed = true
+    expect(await screen.findByText('حلّيناها', {}, { timeout: 4000 })).toBeVisible()
+    expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
+    expect([...tokens]).toEqual(['WEB-ABC.sig'])
+  }, 12_000)
+})
+
+describe('Staff page', () => {
+  it('shows the cases and what the agents are doing', async () => {
+    serve(() => null)
+    window.history.pushState(null, '', '/staff')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'All cases' })).toBeVisible()
+    expect(await screen.findByText('Delivered with carrier damage.')).toBeVisible()
+    expect(screen.getByText('agents 1/2')).toBeVisible()
+    expect(screen.getByText(/working/)).toBeVisible()
+    expect(screen.getByText(/900 EGP/)).toBeVisible()
+    expect(screen.getByText(/Plan round 0: order_investigator, warehouse/)).toBeVisible()
+  })
+
+  it('explains a problem the assistant could not solve, and lets staff answer and close it', async () => {
+    const claim: { claimed_by: string | null; lease_expires_at: null; closed_by: string | null; resolution: string | null } = { claimed_by: null, lease_expires_at: null, closed_by: null, resolution: null }
+    const guide = { problem: 'Nothing in the records supports the complaint.', steps: ['Ask the customer for a photo.'] }
+    const posts: [string, unknown][] = []
+    serve((url, init) => {
+      if (url === '/api/staff/queue')
+        return json({ items: claim.closed_by ? [] : [{ case_id: 'c-1', case_number: 'CASE-1', order_number: 'ORD-9', customer: 'Mona', reason: 'INSUFFICIENT_EVIDENCE', problem: guide.problem, priority: 'normal', escalated_at: null, claim }] })
+      if (url === '/api/staff/cases/c-1')
+        return json({ ...CASE, state: 'ESCALATED', reason: 'INSUFFICIENT_EVIDENCE', guide, messages: [], claim })
+      if (init?.method === 'POST' && url.startsWith('/api/staff/cases/c-1/')) {
+        const action = url.split('/').at(-1)!
+        posts.push([action, JSON.parse(String(init.body))])
+        if (action === 'claim') claim.claimed_by = 'demo-staff'
+        if (action === 'close') Object.assign(claim, { claimed_by: null, closed_by: 'demo-staff', resolution: 'resolved_by_staff' })
+        return json(claim)
+      }
+      return null
+    })
+    window.history.pushState(null, '', '/staff')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Needs a person1' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nothing in the records.*Mona · ORD-9/ }))
+    expect(await screen.findByText('Ask the customer for a photo.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Take this case' }))
+    fireEvent.change(await screen.findByLabelText('Message to the customer'), { target: { value: 'ممكن صورة؟' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    const close = screen.getByRole('button', { name: 'Close case' })
+    fireEvent.change(screen.getByLabelText('Staff note'), { target: { value: 'manager agreed' } })
+    expect(close).toBeDisabled() // the customer must get an answer
+    fireEvent.change(screen.getByLabelText('Final answer'), { target: { value: 'هنبدّلهالك' } })
+    fireEvent.click(close)
+    expect(await screen.findByText('Closed by demo-staff: Solved by staff')).toBeVisible()
+    expect(posts).toEqual([
+      ['claim', {}],
+      ['message', { text: 'ممكن صورة؟' }],
+      ['close', { resolution: 'resolved_by_staff', note: 'manager agreed', customer_message: 'هنبدّلهالك' }],
+    ])
+  })
+
+  it('shows the stock and the orders, and sets what happens to the next order', async () => {
+    serve((url) => {
+      if (url === '/api/staff/inventory')
+        return json([{ sku: 'SKU-LAMP', description: 'Desk lamp', unit_price_minor: 60000, on_hand: 1, reserved: 1, available: 0 }])
+      if (url === '/api/staff/orders')
+        return json([{ order_number: 'ORD-7', customer: 'Mona', currency: 'EGP', lines: [{ description: 'Desk lamp', quantity: 2, delivered_quantity: 1 }], delivery: 'DELIVERED', carrier_damage: false, packing_exception: true, paid_minor: 125000, refunded_minor: 60000, replacements: [] }])
+      return null
+    })
+    window.history.pushState(null, '', '/staff')
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Inventory' }))
+    expect(await screen.findByText('Out of stock')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Orders' }))
+    expect(await screen.findByText('Desk lamp ×2 (1 delivered)')).toBeVisible()
+    expect(screen.getByText('600 EGP')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Demo settings' }))
+    fireEvent.click(await screen.findByLabelText(/Late/))
+    expect(localStorage.getItem('resolveflow.scenario')).toBe('late')
   })
 })
