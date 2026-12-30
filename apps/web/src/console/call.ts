@@ -1,14 +1,13 @@
 // A hands-free call: the microphone stays open, and each time the caller stops talking the
-// last utterance comes out as a WAV file. Listening pauses while the assistant speaks, so it
-// does not hear itself.
+// last utterance comes out as a WAV file. Echo cancellation helps isolate caller speech.
 
 import { toWav } from './recorder'
 
 export type Listener = {
-  /** The next thing the caller says, or null once the call is closed. */
-  next: () => Promise<Blob | null>
+  /** Undefined indicates a no-speech deadline; null indicates a closed call. */
+  next: (idleMs?: number) => Promise<Blob | null | undefined>
   pause: () => void
-  resume: () => void
+  resume: (onSpeechStart?: () => void) => void
   close: () => void
   /** 0-1 loudness of the microphone right now, for a meter. */
   level: () => number
@@ -20,7 +19,7 @@ export type Listener = {
 }
 
 const SILENCE_TO_END_S = 0.9
-const MIN_SPEECH_S = 0.4
+const MIN_SPEECH_S = 0.2
 const MAX_SPEECH_S = 25
 const PRE_ROLL_FRAMES = 6
 
@@ -43,9 +42,12 @@ export async function openListener(): Promise<Listener> {
   let utterance: Float32Array[] = []
   let recent: Float32Array[] = []
   const ready: Blob[] = []
-  let waiting: ((wav: Blob | null) => void) | null = null
+  let waiting: ((wav: Blob | null | undefined) => void) | null = null
+  let onSpeechStart: (() => void) | undefined
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
 
-  const deliver = (wav: Blob | null) => {
+  const deliver = (wav: Blob | null | undefined) => {
+    clearTimeout(idleTimer)
     if (waiting) {
       const resolve = waiting
       waiting = null
@@ -87,6 +89,7 @@ export async function openListener(): Promise<Listener> {
         speaking = true
         utterance = [...recent]
         quietSeconds = 0
+        onSpeechStart?.()
       }
       return
     }
@@ -99,24 +102,35 @@ export async function openListener(): Promise<Listener> {
   processor.connect(context.destination)
 
   return {
-    next() {
+    next(idleMs) {
       const wav = ready.shift()
       if (wav) return Promise.resolve(wav)
       if (closed) return Promise.resolve(null)
       return new Promise((resolve) => {
         waiting = resolve
+        if (idleMs !== undefined) {
+          const expire = () => {
+            if (speaking) idleTimer = setTimeout(expire, 250)
+            else deliver(undefined)
+          }
+          idleTimer = setTimeout(expire, idleMs)
+        }
       })
     },
     pause() {
       paused = true
+      onSpeechStart = undefined
       speaking = false
       utterance = []
       ready.length = 0
     },
-    resume() {
-      paused = false
-      recent = []
-      loudFrames = 0
+    resume(callback) {
+      onSpeechStart = callback
+      if (paused) {
+        paused = false
+        recent = []
+        loudFrames = 0
+      }
     },
     close() {
       if (closed) return

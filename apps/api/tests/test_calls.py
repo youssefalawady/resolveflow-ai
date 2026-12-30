@@ -41,6 +41,31 @@ async def shop_order(http: Any, name: str, scenario: str = "damaged") -> tuple[s
     return ref, order.json()["order_number"]
 
 
+async def test_recognition_handoff_is_queued_before_identification_and_replay_is_safe(
+    phone: Harness,
+) -> None:
+    async with client() as http:
+        greeting = await http.post("/calls/start?language=en")
+        body = {"ticket": greeting.json()["handoff_ticket"], "language": "en"}
+        path = "/calls/recognition-handoff"
+        first = await http.post(path, json=body)
+        assert first.status_code == 200, first.text
+        receipt = first.json()
+        assert (await http.post(path, json=body)).json() == receipt
+        case_id = receipt["case_id"]
+        queue = await http.get("/staff/queue", headers={"X-Staff-Id": "tester"})
+        matching = [item for item in queue.json()["items"] if item["case_id"] == case_id]
+        assert len(matching) == 1
+        assert matching[0]["reason"] == "RECOGNITION_FAILED_TWICE"
+        desk = await http.get(
+            f"/desk/cases/{case_id}", headers={"X-Caller-Token": receipt["caller"]}
+        )
+        assert desk.json()["state"] == "ESCALATED"
+        assert (
+            await http.post(path, json={**body, "ticket": receipt["caller"]})
+        ).status_code == 403
+
+
 async def say(
     http: Any, state: dict[str, Any], text: str, status: int = 200, account: str | None = None
 ) -> dict[str, Any]:

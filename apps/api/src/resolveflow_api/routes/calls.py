@@ -7,14 +7,20 @@ POST /complaints/conversation. Speech goes through /complaints/speech and /compl
 """
 
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.agents import caller
 from resolveflow_api.agents.dialog import DialogReply, DialogState
 from resolveflow_api.config import get_settings
-from resolveflow_api.domain.case_state import CaseState
+from resolveflow_api.domain.case_state import TERMINAL_STATES, CaseState
+from resolveflow_api.domain.complaint_store import ComplaintNotFound, ComplaintStore
+from resolveflow_api.models import Case, Customer
 from resolveflow_api.routes.complaints import (
     Agents,
     Clock,
@@ -33,6 +39,22 @@ router = APIRouter(prefix="/calls", tags=["calls"])
 
 Session = Annotated[AsyncSession, Depends(complaint_session)]
 
+HandoffLanguage = Literal["ar", "en"]
+
+
+class CallHandoff(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket: Annotated[str, StringConstraints(max_length=120)]
+    caller: Annotated[str, StringConstraints(max_length=120)] | None = None
+    case_id: UUID | None = None
+    language: HandoffLanguage
+
+
+class HandoffReceipt(BaseModel):
+    case_id: UUID
+    caller: str
+
 
 def call_key() -> bytes:
     configured = get_settings().call_signing_key
@@ -40,13 +62,69 @@ def call_key() -> bytes:
 
 
 @router.post("/start")
-async def start_call(session: Session, language: Literal["ar", "en"] = "ar") -> DialogReply:
+async def start_call(session: Session, language: HandoffLanguage = "ar") -> DialogReply:
     """Answer a call: greet the caller and ask who they are.
 
     The language is only for this greeting; after it the assistant follows the caller's own.
     """
     del session  # calls exist only where the complaint routes do (development and test)
-    return DialogReply(state=DialogState(stage="identify"), say=caller.TEXT[language]["greeting"])
+    return DialogReply(
+        state=DialogState(stage="identify"),
+        say=caller.TEXT[language]["greeting"],
+        handoff_ticket=caller.sign(f"CALL-{uuid4().hex}", call_key() + b":handoff"),
+    )
+
+
+@router.post("/recognition-handoff")
+async def recognition_handoff(body: CallHandoff, session: Session, now: Clock) -> HandoffReceipt:
+    """Queue a speech failure without interpreting it as a customer command."""
+    key = call_key()
+    ref = caller.verify(body.ticket, key + b":handoff")
+    verified = caller.verify(body.caller, key)
+    if ref is None or not ref.startswith("CALL-") or (body.caller and not verified):
+        raise HTTPException(status_code=403, detail="Invalid call credentials.")
+    ticket_id = UUID(hex=ref.removeprefix("CALL-"))
+    store = ComplaintStore(session, now, uuid4())
+    async with session.begin():
+        if body.case_id is not None:
+            if verified is None:
+                raise HTTPException(status_code=403, detail="Identify the caller first.")
+            try:
+                case = await store.get_case(body.case_id, verified, lock=True)
+            except ComplaintNotFound as error:
+                raise HTTPException(status_code=404, detail="Complaint not found.") from error
+            if case.state == CaseState.RESOLVED:
+                raise HTTPException(status_code=409, detail="This complaint is resolved.")
+        else:
+            # A caller who could not identify themselves gets a separate, unlinked support case.
+            if verified is None:
+                await session.execute(
+                    insert(Customer)
+                    .values(external_ref=ref, name="Unidentified caller", language=body.language)
+                    .on_conflict_do_nothing(index_elements=[Customer.external_ref])
+                )
+            owner = await session.scalar(
+                select(Customer.id).where(Customer.external_ref == (verified or ref))
+            )
+            if owner is None:
+                raise HTTPException(status_code=404, detail="Caller not found.")
+            await session.execute(
+                insert(Case)
+                .values(
+                    id=ticket_id,
+                    case_number=f"CALL-{ticket_id.hex}",
+                    customer_id=owner,
+                    language=body.language,
+                )
+                .on_conflict_do_nothing(index_elements=[Case.id])
+            )
+            try:
+                case = await store.get_case(ticket_id, verified or ref, lock=True)
+            except ComplaintNotFound as error:
+                raise HTTPException(status_code=404, detail="Call ticket not found.") from error
+        if CaseState(case.state) not in TERMINAL_STATES:
+            await store.escalate(case, "RECOGNITION_FAILED_TWICE")
+        return HandoffReceipt(case_id=case.id, caller=caller.sign(verified or ref, key))
 
 
 @router.post("/turn")
