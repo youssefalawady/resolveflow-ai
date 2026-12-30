@@ -1,14 +1,16 @@
 // A hands-free call: the microphone stays open, and each time the caller stops talking the
-// last utterance comes out as a WAV file. Listening pauses while the assistant speaks, so it
-// does not hear itself.
+// last utterance comes out as a WAV file. Echo cancellation helps isolate caller speech.
 
 import { toWav } from './recorder'
 
 export type Listener<T> = {
-  /** The next thing the caller says, being recognised already, or null once the call is closed. */
-  next: () => Promise<{ heard: Promise<T> } | null>
+  /**
+   * The next thing the caller says, being recognised already. Undefined when nobody spoke for
+   * idleMs, null once the call is closed.
+   */
+  next: (idleMs?: number) => Promise<{ heard: Promise<T> } | null | undefined>
   pause: () => void
-  resume: () => void
+  resume: (onSpeechStart?: () => void) => void
   close: () => void
   /** 0-1 loudness of the microphone right now, for a meter. */
   level: () => number
@@ -25,7 +27,7 @@ const SILENCE_TO_END_S = 0.9
  * caller finished. If they go on, that result is dropped and the whole utterance is sent later.
  */
 const SILENCE_TO_RECOGNISE_S = 0.4
-const MIN_SPEECH_S = 0.4
+const MIN_SPEECH_S = 0.2
 const MAX_SPEECH_S = 25
 const PRE_ROLL_FRAMES = 6
 
@@ -50,9 +52,12 @@ export async function openListener<T>(recognise: (wav: Blob) => Promise<T>): Pro
   type Utterance = { heard: Promise<T> }
   let early: Utterance | null = null // recognition started in the pause the caller is in now
   const ready: Utterance[] = []
-  let waiting: ((said: Utterance | null) => void) | null = null
+  let waiting: ((said: Utterance | null | undefined) => void) | null = null
+  let onSpeechStart: (() => void) | undefined
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
 
-  const deliver = (said: Utterance | null) => {
+  const deliver = (said: Utterance | null | undefined) => {
+    clearTimeout(idleTimer)
     if (waiting) {
       const resolve = waiting
       waiting = null
@@ -101,6 +106,7 @@ export async function openListener<T>(recognise: (wav: Blob) => Promise<T>): Pro
         speaking = true
         utterance = [...recent]
         quietSeconds = 0
+        onSpeechStart?.()
       }
       return
     }
@@ -117,25 +123,36 @@ export async function openListener<T>(recognise: (wav: Blob) => Promise<T>): Pro
   processor.connect(context.destination)
 
   return {
-    next() {
+    next(idleMs) {
       const said = ready.shift()
       if (said) return Promise.resolve(said)
       if (closed) return Promise.resolve(null)
       return new Promise((resolve) => {
         waiting = resolve
+        if (idleMs !== undefined) {
+          const expire = () => {
+            if (speaking) idleTimer = setTimeout(expire, 250)
+            else deliver(undefined)
+          }
+          idleTimer = setTimeout(expire, idleMs)
+        }
       })
     },
     pause() {
       paused = true
+      onSpeechStart = undefined
       speaking = false
       early = null
       utterance = []
       ready.length = 0
     },
-    resume() {
-      paused = false
-      recent = []
-      loudFrames = 0
+    resume(callback) {
+      onSpeechStart = callback
+      if (paused) {
+        paused = false
+        recent = []
+        loudFrames = 0
+      }
     },
     close() {
       if (closed) return

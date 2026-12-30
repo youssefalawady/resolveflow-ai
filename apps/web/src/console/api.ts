@@ -77,6 +77,7 @@ export type IntakeFields = {
 }
 
 export type DialogReply = {
+  handoff_ticket?: string | null
   state: DialogState
   say: string
   case: CaseSummary | null
@@ -277,6 +278,7 @@ export async function hear(wav: Blob): Promise<Heard> {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'audio/wav' },
     body: wav,
+    signal: AbortSignal.timeout(15_000),
   })
   return readJson<Heard>(response)
 }
@@ -284,12 +286,15 @@ export async function hear(wav: Blob): Promise<Heard> {
 export async function speak(
   text: string,
   language: 'ar' | 'en',
+  signal?: AbortSignal,
 ): Promise<{ audio: Blob; provider: string } | null> {
   const response = await fetch('/api/complaints/speak', {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: text.slice(0, 600), language }),
-    signal: AbortSignal.timeout(20_000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+      : AbortSignal.timeout(20_000),
   })
   if (!response.ok) return null
   return { audio: await response.blob(), provider: response.headers.get('X-Tts-Provider') ?? '' }
@@ -299,14 +304,29 @@ export async function speak(
 export async function speakLive(
   text: string,
   language: 'ar' | 'en',
+  signal?: AbortSignal,
 ): Promise<{ body: ReadableStream<Uint8Array>; rate: number } | null> {
   const response = await fetch('/api/complaints/speak/live', {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: text.slice(0, 600), language }),
+    signal,
   })
   const rate = Number(response.headers.get('X-Audio-Rate'))
   return response.ok && response.body && rate ? { body: response.body, rate } : null
+}
+
+export async function recognitionHandoff(
+  ticket: string,
+  language: 'ar' | 'en',
+  state: DialogState | null,
+): Promise<{ case_id: string; caller: string }> {
+  return readJson(await fetch('/api/calls/recognition-handoff', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ticket, language, caller: state?.caller, case_id: state?.case_id }),
+    signal: AbortSignal.timeout(10_000),
+  }))
 }
 
 export async function listCases(): Promise<CaseRow[]> {

@@ -14,8 +14,26 @@ Last updated: **31 December 2026**
   - While finding out who is calling, one Claude call reads the caller and drafts the reply. The
     draft is used only when it asks for what the code decided to ask and passes the number checks.
   - Connections stay open, and the first Claude request is made while the greeting plays.
-- Not done: interrupting the assistant while it speaks, and one Claude call for the later steps
-  (intake still uses two). Not verified: a call with a real microphone.
+- Speaking over the assistant also stops a reply that is still being made (see the next section).
+  Tried in the web page with a recording as the microphone: the sound stopped about 0.2 s after
+  the caller's voice began, and what they said was recognised.
+- Not done: one Claude call for the later steps (intake still uses two). Not verified: a call with
+  a real microphone.
+
+## Browser call interruption and recognition handoff
+
+- The call keeps detecting speech during playback. Sustained microphone input cancels the reply
+  and retains the start of the caller's next utterance for recognition.
+- An empty or failed recognition attempt, or eight seconds without speech during a listening turn,
+  prompts a retry. A successful transcript resets the count. Two consecutive failures queue a
+  staff case. An unidentified caller gets a support case with no linked order, and repeating the
+  same handoff request returns the same case.
+- Local verification covered 304 API tests, 34 web tests, 16 speech utility tests, migration
+  drift, and the archived CP3 evidence. A fresh offline comparison matched 42 of 42 cases in
+  each arm, with zero policy violations or duplicate cases/actions and zero baseline model calls.
+- Physical verification remains open. Use headphones, confirm that spoken interruption stops the
+  reply, and confirm the recognition handoff in the staff queue. A staff response is entered
+  as text and spoken back to the caller.
 
 ## Male and female word forms (30 December)
 

@@ -6,6 +6,9 @@ from typing import Any
 import pytest_asyncio
 
 from resolveflow_api.agents import caller
+from resolveflow_api.main import app
+from resolveflow_api.routes.complaints import complaint_session
+from resolveflow_api.routes.staff import staff_session
 from resolveflow_api.seed import ScenarioIds
 from tests.test_agents_routes import Harness, client, harness  # noqa: F401
 from tests.test_voice_intake import draft
@@ -21,6 +24,8 @@ async def phone(
     harness: Harness,  # noqa: F811
     scenarios: dict[str, ScenarioIds],  # the shop sells the seeded stock
 ) -> Harness:
+    # The staff queue has its own session; it must read the test database too.
+    app.dependency_overrides[staff_session] = app.dependency_overrides[complaint_session]
     return harness
 
 
@@ -39,6 +44,31 @@ async def shop_order(http: Any, name: str, scenario: str = "damaged") -> tuple[s
     )
     assert order.status_code == 201, order.text
     return ref, order.json()["order_number"]
+
+
+async def test_recognition_handoff_is_queued_before_identification_and_replay_is_safe(
+    phone: Harness,
+) -> None:
+    async with client() as http:
+        greeting = await http.post("/calls/start?language=en")
+        body = {"ticket": greeting.json()["handoff_ticket"], "language": "en"}
+        path = "/calls/recognition-handoff"
+        first = await http.post(path, json=body)
+        assert first.status_code == 200, first.text
+        receipt = first.json()
+        assert (await http.post(path, json=body)).json() == receipt
+        case_id = receipt["case_id"]
+        queue = await http.get("/staff/queue", headers={"X-Staff-Id": "tester"})
+        matching = [item for item in queue.json()["items"] if item["case_id"] == case_id]
+        assert len(matching) == 1
+        assert matching[0]["reason"] == "RECOGNITION_FAILED_TWICE"
+        desk = await http.get(
+            f"/desk/cases/{case_id}", headers={"X-Caller-Token": receipt["caller"]}
+        )
+        assert desk.json()["state"] == "ESCALATED"
+        assert (
+            await http.post(path, json={**body, "ticket": receipt["caller"]})
+        ).status_code == 403
 
 
 async def say(

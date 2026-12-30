@@ -5,6 +5,7 @@ import {
   converse,
   deskStatus,
   hear,
+  recognitionHandoff,
   sayToStaff,
   speak,
   speakLive,
@@ -14,7 +15,7 @@ import {
   type Heard,
   type Voice,
 } from './api'
-import { t, type Text } from './language'
+import { language, t, type Text } from './language'
 import { openListener, playLive, ring, type Listener } from './call'
 import { record, type Recording } from './recorder'
 
@@ -52,6 +53,7 @@ function clock(ms: number): string {
 }
 
 const DESK_POLL_MS = 1500
+const NO_SPEECH_MS = 8000
 
 /**
  * The customer's chat and call with the assistant. When the assistant hands the complaint to a
@@ -67,6 +69,7 @@ export function Conversation() {
   const player = useRef<HTMLAudioElement | null>(null)
   // On a call, replies play through the listener's Web Audio context (see Listener.context).
   const stopSound = useRef<(() => void) | null>(null)
+  const replyAudio = useRef<AbortController | null>(null)
   const soundTrouble = useRef(false)
   const bottom = useRef<HTMLDivElement | null>(null)
   // The complaint a person has, and which of their messages are already in the chat.
@@ -157,6 +160,7 @@ export function Conversation() {
       void recording.current?.stop()
       player.current?.pause()
       stopSound.current?.()
+      replyAudio.current?.abort()
     },
     [],
   )
@@ -166,6 +170,7 @@ export function Conversation() {
   }, [lines, busy])
 
   function silence() {
+    replyAudio.current?.abort()
     player.current?.pause()
     stopSound.current?.()
   }
@@ -178,10 +183,11 @@ export function Conversation() {
     setLines((all) => [...all, { who: 'error', text: t('Sound does not work in this browser, but you can read the reply here.', 'الصوت مش شغّال في المتصفح ده، بس تقدر تقرا الرد هنا.') }])
   }
 
-  async function playThrough(context: AudioContext, sound: Blob) {
+  async function playThrough(context: AudioContext, sound: Blob, signal?: AbortSignal) {
     if (context.state !== 'running') await within(3000, 'Starting the speaker', context.resume())
     if (context.state !== 'running') throw new Error(`the speaker is ${context.state}`)
     const buffer = await within(5000, 'Decoding the reply', context.decodeAudioData(await sound.arrayBuffer()))
+    if (signal?.aborted) return
     const source = context.createBufferSource()
     source.buffer = buffer
     source.connect(context.destination)
@@ -201,7 +207,7 @@ export function Conversation() {
       }
       const limit = setTimeout(() => {
         troubleWithSound(`The speaker did not finish a ${buffer.duration.toFixed(1)}s reply (${context.state})`)
-        done()
+        stop()
       }, buffer.duration * 1000 + 3000)
       source.onended = done
       stopSound.current = stop
@@ -210,15 +216,20 @@ export function Conversation() {
   }
 
   /** Play a reply while it is still being made; false when it has to be fetched whole instead. */
-  async function playWhileMade(context: AudioContext, text: string, language: 'ar' | 'en'): Promise<boolean> {
+  async function playWhileMade(
+    context: AudioContext,
+    text: string,
+    language: 'ar' | 'en',
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     try {
       const [sound] = await Promise.all([
-        within(15_000, 'Starting the reply', speakLive(text, language)),
+        within(15_000, 'Starting the reply', speakLive(text, language, signal)),
         context.state === 'running' ? undefined : within(3000, 'Starting the speaker', context.resume()),
       ])
       if (!sound) return false
-      if (!inCall.current) {
-        void sound.body.cancel()
+      if (signal?.aborted || !inCall.current) {
+        void sound.body.cancel().catch(() => undefined)
         return true
       }
       const live = playLive(context, sound.body, sound.rate)
@@ -227,34 +238,38 @@ export function Conversation() {
       if (stopSound.current === live.stop) stopSound.current = null
       return heard
     } catch (error) {
+      if (signal?.aborted) return true // the caller spoke over it: nothing more to play
       console.warn(`Live reply not played: ${(error as Error).message}`)
       return false
     }
   }
 
   /** Speak a reply; resolves when it has been heard (or could not be played). */
-  async function play(text: string) {
-    silence()
+  async function play(text: string, signal?: AbortSignal) {
+    if (!signal) silence()
     if (!voiceOn && !inCall.current) return
     const language = /[؀-ۿ]/.test(text) ? 'ar' : 'en'
     const context = inCall.current ? (listener.current?.context ?? null) : null
-    if (context && (await playWhileMade(context, text, language))) return
-    const spoken = await speak(text, language).catch((error: Error) => {
-      troubleWithSound(`TTS: ${error.message}`)
+    if (context && (await playWhileMade(context, text, language, signal))) return
+    if (signal?.aborted) return
+    const spoken = await speak(text, language, signal).catch((error: Error) => {
+      if (!signal?.aborted) troubleWithSound(`TTS: ${error.message}`)
       return null
     })
+    if (signal?.aborted) return
     if (!spoken) {
       troubleWithSound('TTS returned no audio')
       return
     }
     if (context) {
       try {
-        await playThrough(context, spoken.audio)
+        await playThrough(context, spoken.audio, signal)
         return
       } catch (error) {
         troubleWithSound(`Web Audio: ${(error as Error).message}`)
       }
     }
+    if (signal?.aborted) return
     const audio = new Audio(URL.createObjectURL(spoken.audio))
     player.current = audio
     await new Promise<void>((resolve) => {
@@ -346,8 +361,18 @@ export function Conversation() {
     speech.current = speech.current.then(async () => {
       if (!inCall.current || callId.current !== id) return
       setCall('speaking')
-      listener.current?.pause()
-      await play(text)
+      silence()
+      const audio = new AbortController()
+      replyAudio.current = audio
+      listener.current?.resume(() => {
+        silence()
+        if (inCall.current && callId.current === id) setCall('listening')
+      })
+      try {
+        await play(text, audio.signal)
+      } finally {
+        if (replyAudio.current === audio) replyAudio.current = null
+      }
     })
     return speech.current
   }
@@ -357,6 +382,7 @@ export function Conversation() {
     callId.current += 1
     inCall.current = false
     listener.current = null
+    speech.current = Promise.resolve()
     silence()
     setCall('off')
     setBusy(null)
@@ -367,18 +393,23 @@ export function Conversation() {
 
   /** Ring the assistant: it answers, checks who is calling, then handles the complaint. */
   async function startTheCall() {
-    if (inCall.current) return
+    if (inCall.current || listener.current || recording.current) return
+    const id = ++callId.current
     silence()
     let opened: Listener<Heard>
     try {
       opened = await openListener(hear)
     } catch {
+      if (callId.current !== id) return
       setLines((all) => [...all, { who: 'error', text: t('The microphone is not available in this browser.', 'المايك مش متاح في المتصفح ده.') }])
+      return
+    }
+    if (callId.current !== id) {
+      opened.close()
       return
     }
     opened.pause()
     listener.current = opened
-    const id = (callId.current += 1)
     const live = () => inCall.current && callId.current === id
     inCall.current = true
     follow(null)
@@ -392,6 +423,8 @@ export function Conversation() {
       const hello = await startCall()
       if (!live()) return
       stateNow.current = hello.state
+      const ticket = hello.handoff_ticket
+      let failures = 0
       setLines((all) => [...all, { who: 'agent', text: hello.say }])
       await speakOnCall(hello.say)
       if (!live()) return
@@ -400,23 +433,44 @@ export function Conversation() {
         if (!live()) break
         setCall('listening')
         opened.resume()
-        const said = await opened.next()
-        if (!said || !live()) break
+        const said = await opened.next(desk.current ? undefined : NO_SPEECH_MS)
+        if (said === null || !live()) break
         opened.pause()
         setCall('thinking')
         setBusy(t('Listening...', 'بيسمع...'))
-        const heard = await said.heard.catch(() => null)
+        const heard = said ? await said.heard.catch(() => null) : null
         if (!live()) break
         if (!heard || !heard.text.trim()) {
           setBusy(null)
+          if (desk.current) continue
+          failures += 1
+          const first = failures === 1
+          let message = first
+            ? t('I didn’t catch that. Please repeat.', 'ما سمعتش كويس. ممكن تعيد؟')
+            : t('I couldn’t connect you to staff. Please try again.', 'ما قدرتش أوصلك بموظف. جرّب تاني.')
+          if (!first && ticket) {
+            const receipt = await recognitionHandoff(
+              ticket, stateNow.current?.language ?? language(), stateNow.current,
+            ).catch(() => null)
+            if (!live()) break
+            if (receipt) {
+              follow({ caseId: receipt.case_id, caller: receipt.caller })
+              message = t('I’ve asked a staff member to help. Please stay on the line.', 'طلبت موظف يساعدك. خليك معايا على الخط.')
+            }
+          }
+          setLines((all) => [...all, { who: 'agent', text: message }])
+          await speakOnCall(message)
+          if (!first && !desk.current) break
           continue
         }
+        failures = 0
         const reply = await send(heard.text, heard.alternatives, live, heard.voice)
         if (!reply || !live()) continue
+        const handedOff = handOver(reply)
         await speakOnCall(reply.say)
         if (!live()) break
         // Handed to a person: the line stays open and the caller talks with them.
-        if (!handOver(reply) && reply.state.stage === 'done') break
+        if (!handedOff && reply.state.stage === 'done') break
       }
       if (!live()) return
     } catch (error) {
@@ -510,7 +564,7 @@ export function Conversation() {
           type="button"
           className={listening ? 'mic mic--on' : 'mic'}
           onClick={() => void toggleMic()}
-          disabled={busy !== null && !listening}
+          disabled={call !== 'off' || (busy !== null && !listening)}
         >
           {listening ? t('⏹ Done', '⏹ خلصت') : t('🎤 Speak', '🎤 اتكلم')}
         </button>
@@ -519,10 +573,10 @@ export function Conversation() {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t('Or write here...', 'أو اكتب هنا...')}
-          disabled={busy !== null}
+          disabled={call !== 'off' || busy !== null}
           aria-label="Message"
         />
-        <button type="submit" disabled={busy !== null || !draft.trim()}>
+        <button type="submit" disabled={call !== 'off' || busy !== null || !draft.trim()}>
           {t('Send', 'إرسال')}
         </button>
         <button type="button" className="ghost" onClick={restart}>

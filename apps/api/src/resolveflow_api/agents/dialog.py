@@ -77,6 +77,7 @@ class DialogReply(BaseModel):
     say: str
     intake: IntakeProposal | None = None
     case: ComplaintView | None = None
+    handoff_ticket: str | None = None
 
 
 # --- reading short replies -------------------------------------------------------------------
