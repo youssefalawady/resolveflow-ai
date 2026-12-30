@@ -16,6 +16,7 @@ import soxr
 from fastapi import FastAPI, HTTPException, Request
 
 from resolveflow_asr.choose import choose
+from resolveflow_asr.pitch import pitch, voice_of
 
 MODEL = os.environ.get("ASR_MODEL", "nvidia/nemotron-3.5-asr-streaming-0.6b")
 MAX_SECONDS = 60
@@ -80,6 +81,7 @@ async def transcribe_route(request: Request) -> dict[str, Any]:
         "language": readings.language,
         "arabic": readings.arabic,
         "english": readings.english,
+        "voice": voice_of(pitch(audio, engine()[2])),  # "male", "female" or None (unsure)
         "seconds": round(len(audio) / engine()[2], 2),
         "ms": round((time.perf_counter() - started) * 1000),
         "model": MODEL,

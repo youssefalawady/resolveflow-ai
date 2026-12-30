@@ -20,7 +20,20 @@ from resolveflow_api.agents.events import load_agent_state
 from resolveflow_api.config import get_settings
 from resolveflow_api.domain import staff as desk
 from resolveflow_api.domain.case_state import CaseConflict, CaseState
-from resolveflow_api.models import Case, CaseEvent, CaseIssue, Customer, Order, OrderLine
+from resolveflow_api.domain.desk_chat import DeskMessage, messages_of
+from resolveflow_api.domain.staff_guide import Guide, guide_for
+from resolveflow_api.models import (
+    Case,
+    CaseEvent,
+    CaseIssue,
+    Customer,
+    Delivery,
+    InventoryItem,
+    Order,
+    OrderLine,
+    Payment,
+    Shipment,
+)
 from resolveflow_api.routes.complaints import sessions
 
 router = APIRouter(prefix="/staff", tags=["staff"])
@@ -77,7 +90,11 @@ class ClaimStatus(BaseModel):
 class QueueItem(BaseModel):
     case_id: UUID
     case_number: str
+    order_number: str | None
+    customer: str
     reason: str | None
+    problem: str
+    problem_ar: str
     priority: str
     escalated_at: datetime | None
     language: str
@@ -161,6 +178,39 @@ class CaseDetail(BaseModel):
     offers: list[OfferItem] = []
     agents: list[AgentStatus] = []
     reconciliation: dict[str, Any] | None = None
+    guide: Guide | None = None  # only for escalated cases
+    messages: list[DeskMessage] = []
+
+
+class StockItem(BaseModel):
+    sku: str
+    description: str
+    unit_price_minor: int
+    on_hand: int
+    reserved: int
+    available: int
+
+
+class StaffOrderLine(BaseModel):
+    description: str
+    quantity: int
+    delivered_quantity: int
+
+
+class StaffOrder(BaseModel):
+    """One order with what the departments hold about it."""
+
+    order_number: str
+    customer: str
+    placed_at: datetime
+    currency: str
+    lines: list[StaffOrderLine]
+    delivery: str | None
+    carrier_damage: bool
+    packing_exception: bool
+    paid_minor: int
+    refunded_minor: int
+    replacements: list[str]
 
 
 class ClaimRequest(BaseModel):
@@ -177,6 +227,12 @@ class CloseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     resolution: desk.Resolution
     note: Note
+    customer_message: Note | None = None
+
+
+class MessageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: Note
 
 
 def escalation_of(events: list[CaseEvent]) -> tuple[str | None, str, datetime | None]:
@@ -264,8 +320,15 @@ async def queue(
     include_closed: Annotated[bool, Query()] = False,
 ) -> Queue:
     """Escalated cases, high priority first and oldest first within a priority."""
-    cases = (await session.scalars(select(Case).where(Case.state == CaseState.ESCALATED))).all()
-    by_case: dict[UUID, list[CaseEvent]] = {case.id: [] for case in cases}
+    cases = (
+        await session.execute(
+            select(Case, Customer.name, Order.order_number)
+            .join(Customer, Case.customer_id == Customer.id)
+            .outerjoin(Order, Case.order_id == Order.id)
+            .where(Case.state == CaseState.ESCALATED)
+        )
+    ).all()
+    by_case: dict[UUID, list[CaseEvent]] = {case.id: [] for case, _, _ in cases}
     if by_case:
         rows = await session.scalars(
             select(CaseEvent)
@@ -278,7 +341,7 @@ async def queue(
         for event in rows:
             by_case[event.case_id].append(event)
     items: list[QueueItem] = []
-    for case in cases:
+    for case, customer, order_number in cases:
         events = by_case[case.id]
         status = desk.replay(
             [(e.event_type, e.actor_id, e.payload) for e in events if e.actor_type == "staff"]
@@ -290,7 +353,11 @@ async def queue(
             QueueItem(
                 case_id=case.id,
                 case_number=case.case_number,
+                order_number=order_number,
+                customer=customer,
                 reason=reason,
+                problem=guide_for(reason).problem,
+                problem_ar=guide_for(reason).problem_ar,
                 priority=priority,
                 escalated_at=escalated_at,
                 language=case.language,
@@ -436,6 +503,8 @@ async def case_detail(case_id: UUID, _: Staff, session: Session, now: Clock) -> 
         offers=offers,
         agents=agent_board(events),
         reconciliation=event_detail(reconciled) if reconciled else None,
+        guide=guide_for(reason) if case.state == CaseState.ESCALATED else None,
+        messages=messages_of(events),
         case_id=case.id,
         case_number=case.case_number,
         state=case.state,
@@ -463,6 +532,81 @@ async def case_detail(case_id: UUID, _: Staff, session: Session, now: Clock) -> 
     )
 
 
+@router.get("/inventory")
+async def inventory(_: Staff, session: Session) -> list[StockItem]:
+    """Stock as the warehouse holds it now. Read only."""
+    items = (await session.scalars(select(InventoryItem).order_by(InventoryItem.sku))).all()
+    return [
+        StockItem(
+            sku=item.sku,
+            description=item.description,
+            unit_price_minor=item.unit_price_minor,
+            on_hand=item.on_hand,
+            reserved=item.reserved,
+            available=item.on_hand - item.reserved,
+        )
+        for item in items
+    ]
+
+
+@router.get("/orders")
+async def all_orders(
+    _: Staff,
+    session: Session,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[StaffOrder]:
+    """The newest orders with delivery, payment and replacement facts. Read only."""
+    rows = (
+        await session.execute(
+            select(Order, Customer.name, Delivery)
+            .join(Customer, Order.customer_id == Customer.id)
+            .outerjoin(Delivery, Delivery.order_id == Order.id)
+            .order_by(Order.created_at.desc(), Order.order_number)
+            .limit(limit)
+        )
+    ).all()
+    ids = [order.id for order, _name, _delivery in rows]
+    lines: dict[UUID, list[StaffOrderLine]] = {order_id: [] for order_id in ids}
+    for line in await session.scalars(
+        select(OrderLine).where(OrderLine.order_id.in_(ids)).order_by(OrderLine.line_no)
+    ):
+        lines[line.order_id].append(
+            StaffOrderLine(
+                description=line.description,
+                quantity=line.quantity,
+                delivered_quantity=line.delivered_quantity,
+            )
+        )
+    paid = dict.fromkeys(ids, 0)
+    refunded = dict.fromkeys(ids, 0)
+    for payment in await session.scalars(select(Payment).where(Payment.order_id.in_(ids))):
+        paid[payment.order_id] += payment.amount_minor
+        refunded[payment.order_id] += payment.refunded_minor
+    replacements: dict[UUID, list[str]] = {order_id: [] for order_id in ids}
+    for shipment in await session.scalars(
+        select(Shipment).where(Shipment.order_id.in_(ids), Shipment.kind == "REPLACEMENT")
+    ):
+        replacements[shipment.order_id].append(
+            f"{shipment.sku} x{shipment.quantity} {shipment.status}"
+        )
+    return [
+        StaffOrder(
+            order_number=order.order_number,
+            customer=name,
+            placed_at=order.placed_at,
+            currency=order.currency,
+            lines=lines[order.id],
+            delivery=delivery.status if delivery else None,
+            carrier_damage=bool(delivery and delivery.carrier_damage_event),
+            packing_exception=bool(delivery and delivery.warehouse_packing_exception),
+            paid_minor=paid[order.id],
+            refunded_minor=refunded[order.id],
+            replacements=replacements[order.id],
+        )
+        for order, name, delivery in rows
+    ]
+
+
 async def act(
     session: AsyncSession, action: Callable[[], Awaitable[desk.StaffStatus]]
 ) -> desk.StaffStatus:
@@ -487,6 +631,17 @@ async def claim_case(
     return ClaimStatus.of(status, now)
 
 
+@router.post("/cases/{case_id}/message")
+async def message_customer(
+    case_id: UUID, body: MessageRequest, staff_id: Staff, session: Session, now: Clock
+) -> ClaimStatus:
+    """Say something to the customer, who hears it on the call or reads it in the store."""
+    status = await act(
+        session, lambda: desk.StaffDesk(session, now, staff_id).message(case_id, body.text)
+    )
+    return ClaimStatus.of(status, now)
+
+
 @router.post("/cases/{case_id}/release")
 async def release_case(
     case_id: UUID, body: ReleaseRequest, staff_id: Staff, session: Session, now: Clock
@@ -505,6 +660,8 @@ async def close_case(
     """Record the human outcome and take the case off the queue."""
     status = await act(
         session,
-        lambda: desk.StaffDesk(session, now, staff_id).close(case_id, body.resolution, body.note),
+        lambda: desk.StaffDesk(session, now, staff_id).close(
+            case_id, body.resolution, body.note, body.customer_message
+        ),
     )
     return ClaimStatus.of(status, now)

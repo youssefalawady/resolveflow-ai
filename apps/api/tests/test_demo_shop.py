@@ -47,7 +47,7 @@ async def test_a_tester_orders_then_complains_and_the_policy_sees_the_scenario(s
         mona = await make_customer(http, "Mona")
         order = await http.post(
             "/demo/orders",
-            json={"sku": "SKU-SPEAKER", "quantity": 2, "scenario": "missing_item"},
+            json={"items": [{"sku": "SKU-SPEAKER", "quantity": 2}], "scenario": "missing_item"},
             headers=mona,
         )
         assert order.status_code == 201
@@ -81,7 +81,7 @@ async def test_each_tester_sees_only_their_own_orders(shop: None) -> None:
     async with client() as http:
         mona = await make_customer(http, "Mona")
         omar = await make_customer(http, "Omar")
-        made = await http.post("/demo/orders", json={"sku": "SKU-LAMP"}, headers=mona)
+        made = await http.post("/demo/orders", json={"items": [{"sku": "SKU-LAMP"}]}, headers=mona)
         assert (await http.get("/demo/orders", headers=omar)).json() == []
         complaint = await http.post(
             "/complaints",
@@ -102,11 +102,17 @@ async def test_orders_are_checked(shop: None) -> None:
     async with client() as http:
         mona = await make_customer(http, "Mona")
         one_missing = await http.post(
-            "/demo/orders", json={"sku": "SKU-LAMP", "scenario": "missing_item"}, headers=mona
+            "/demo/orders",
+            json={"items": [{"sku": "SKU-LAMP"}], "scenario": "missing_item"},
+            headers=mona,
         )
-        unknown = await http.post("/demo/orders", json={"sku": "SKU-NOPE"}, headers=mona)
+        unknown = await http.post(
+            "/demo/orders", json={"items": [{"sku": "SKU-NOPE"}]}, headers=mona
+        )
         nobody = await http.post(
-            "/demo/orders", json={"sku": "SKU-LAMP"}, headers={"X-Demo-Customer-Ref": "WEB-NOPE"}
+            "/demo/orders",
+            json={"items": [{"sku": "SKU-LAMP"}]},
+            headers={"X-Demo-Customer-Ref": "WEB-NOPE"},
         )
     assert (one_missing.status_code, unknown.status_code, nobody.status_code) == (422, 422, 404)
 
@@ -134,7 +140,7 @@ async def test_agreeing_to_track_a_late_parcel_resolves_the_case(shop: None) -> 
         mona = await make_customer(http, "Mona")
         order = await http.post(
             "/demo/orders",
-            json={"sku": "SKU-SPEAKER", "quantity": 2, "scenario": "late"},
+            json={"items": [{"sku": "SKU-SPEAKER", "quantity": 2}], "scenario": "late"},
             headers=mona,
         )
         opened = await http.post(
@@ -163,3 +169,41 @@ async def test_agreeing_to_track_a_late_parcel_resolves_the_case(shop: None) -> 
         )
     assert agreed.status_code == 200, agreed.text
     assert agreed.json()["state"] == "RESOLVED"
+
+
+async def test_one_order_holds_several_products(shop: None) -> None:
+    async with client() as http:
+        prices = {p["sku"]: p["unit_price_minor"] for p in (await http.get("/demo/catalog")).json()}
+        mona = await make_customer(http, "Mona")
+        cart = [{"sku": "SKU-LAMP", "quantity": 1}, {"sku": "SKU-SPEAKER", "quantity": 3}]
+        made = await http.post(
+            "/demo/orders", json={"items": cart, "scenario": "missing_item"}, headers=mona
+        )
+        assert made.status_code == 201, made.text
+        order = made.json()
+        assert order["total_minor"] == prices["SKU-LAMP"] + 3 * prices["SKU-SPEAKER"] + 5000
+        assert [(x["quantity"], x["delivered_quantity"]) for x in order["lines"]] == [
+            (1, 1),
+            (3, 2),
+        ]
+        assert (await http.get("/demo/orders", headers=mona)).json() == [order]
+        # The complaint is about one product of the order.
+        complaint = await http.post(
+            "/complaints",
+            json={
+                "order_number": order["order_number"],
+                "order_confirmed": True,
+                "issue_type": "missing_item",
+                "line_number": 2,
+                "quantity": 1,
+                "text": "One speaker is missing.",
+                "language": "en",
+                "human_requested": False,
+            },
+            headers=mona,
+        )
+        assert complaint.json()["state"] == "AWAITING_AGREEMENT", complaint.text
+        twice = [{"sku": "SKU-LAMP"}, {"sku": "SKU-LAMP"}]
+        for bad in (twice, []):
+            refused = await http.post("/demo/orders", json={"items": bad}, headers=mona)
+            assert refused.status_code == 422

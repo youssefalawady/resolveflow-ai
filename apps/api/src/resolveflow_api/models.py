@@ -138,6 +138,19 @@ class Customer(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class CustomerAccount(Base):
+    """A customer's sign-in to the demo store. Only the password's hash is stored."""
+
+    __tablename__ = "customer_accounts"
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True
+    )
+    login_name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (

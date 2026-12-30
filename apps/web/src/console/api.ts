@@ -1,25 +1,40 @@
 // Calls to the ResolveFlow API through the dev server's /api proxy.
 // The demo customer and staff id are development identities: the API only accepts them there.
 
+import { language, t } from './language'
+
 export const DEMO_CUSTOMER = 'CUST-DEMO-VOICE'
 export const STAFF_ID = 'demo-staff'
 
 export type Profile = { customer_ref: string; name: string }
 
-const PROFILE_KEY = 'resolveflow.profile'
+const PROFILE_KEY = 'resolveflow.account'
 
 export function loadProfile(): Profile | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as Profile | null
-    return saved?.customer_ref ? saved : null
-  } catch {
-    return null
-  }
+  return readProfiles(PROFILE_KEY)[0] ?? null
 }
 
 export function saveProfile(profile: Profile | null): void {
   if (profile) localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
   else localStorage.removeItem(PROFILE_KEY)
+}
+
+// Where this browser kept its customers before accounts had passwords.
+const OLD_KEYS = ['resolveflow.profile', 'resolveflow.accounts']
+
+/** The customer of this name from before passwords: a new account keeps their orders. */
+function oldCustomer(name: string): string | undefined {
+  const plain = (text: string) => text.trim().toLowerCase()
+  return OLD_KEYS.flatMap(readProfiles).find((old) => plain(old.name) === plain(name))?.customer_ref
+}
+
+function readProfiles(key: string): Profile[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? '[]') as Profile | Profile[] | null
+    return [saved ?? []].flat().filter((profile) => profile.customer_ref && profile.name)
+  } catch {
+    return []
+  }
 }
 
 // Each tester is their own demo customer; the shared one is the fallback.
@@ -30,7 +45,10 @@ const customerHeaders = {
 }
 const staffHeaders = { 'X-Staff-Id': STAFF_ID }
 
-export type Stage = 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
+export type Stage = 'identify' | 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
+
+/** How the voice sounds, for Arabic word forms only; null when unsure. */
+export type Voice = 'male' | 'female' | null
 
 export type DialogState = {
   stage: Stage
@@ -40,6 +58,13 @@ export type DialogState = {
   case_id: string | null
   proposal_id: string | null
   history: string[]
+  voice?: Voice
+  // On a call: who the caller said they are, and the server-signed token once checked.
+  caller_name?: string | null
+  caller_order?: string | null
+  caller_problem?: string | null
+  caller?: string | null
+  tries?: number
 }
 
 export type CaseSummary = { case_id: string; state: string; state_version: number }
@@ -70,7 +95,7 @@ export type ShopOrder = {
   lines: { description: string; quantity: number; delivered_quantity: number; unit_price_minor: number }[]
 }
 
-export type Heard = { text: string; language: string; alternatives: string[] }
+export type Heard = { text: string; language: string; alternatives: string[]; voice?: Voice }
 
 export type CaseRow = {
   case_id: string
@@ -143,6 +168,56 @@ export type CaseDetail = {
   reconciliation: { escalate?: boolean; reason?: string | null; notes?: string[] } | null
   claim: Claim
   timeline: TimelineEntry[]
+  guide?: { problem: string; problem_ar: string; steps: string[]; steps_ar: string[] } | null
+  messages?: DeskMessage[]
+}
+
+export type DeskMessage = { sequence: number; sender: 'customer' | 'staff'; text: string; at: string }
+
+/** What the customer may know about a complaint that a person took over. */
+export type DeskStatus = {
+  case_id: string
+  state: string
+  with_staff: boolean
+  closed: boolean
+  messages: DeskMessage[]
+}
+
+export type MyComplaint = DeskStatus & { order_number: string | null; issue_type: string }
+
+export type QueueItem = {
+  case_id: string
+  case_number: string
+  order_number: string | null
+  customer: string
+  reason: string | null
+  problem: string
+  problem_ar: string
+  priority: string
+  escalated_at: string | null
+  claim: Claim
+}
+
+export type StockItem = {
+  sku: string
+  description: string
+  unit_price_minor: number
+  on_hand: number
+  reserved: number
+  available: number
+}
+
+export type StaffOrder = {
+  order_number: string
+  customer: string
+  currency: string
+  lines: { description: string; quantity: number; delivered_quantity: number }[]
+  delivery: string | null
+  carrier_damage: boolean
+  packing_exception: boolean
+  paid_minor: number
+  refunded_minor: number
+  replacements: string[]
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -158,13 +233,40 @@ export async function converse(
   text: string,
   state: DialogState | null,
   alternatives: string[] = [],
+  voice: Voice = null,
 ): Promise<DialogReply> {
   const body: Record<string, unknown> = { text }
   if (state) body.state = state
   if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
+  if (voice) body.voice = voice
   const response = await fetch('/api/complaints/conversation', {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return readJson<DialogReply>(response)
+}
+
+/** Answer a web call: the assistant's greeting and the state for the first turn. */
+export async function startCall(): Promise<DialogReply> {
+  return readJson<DialogReply>(await fetch(`/api/calls/start?language=${language()}`, { method: 'POST' }))
+}
+
+/** One thing the caller said on a call; the call carries who the caller is. */
+export async function callTurn(
+  text: string,
+  state: DialogState,
+  alternatives: string[] = [],
+  voice: Voice = null,
+): Promise<DialogReply> {
+  const body: Record<string, unknown> = { text, state }
+  if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
+  if (voice) body.voice = voice
+  // Signed in to the store: the name and the order are checked against that account.
+  const account = loadProfile()?.customer_ref
+  const response = await fetch('/api/calls/turn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(account && { 'X-Demo-Customer-Ref': account }) },
     body: JSON.stringify(body),
   })
   return readJson<DialogReply>(response)
@@ -187,6 +289,7 @@ export async function speak(
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: text.slice(0, 600), language }),
+    signal: AbortSignal.timeout(20_000),
   })
   if (!response.ok) return null
   return { audio: await response.blob(), provider: response.headers.get('X-Tts-Provider') ?? '' }
@@ -204,7 +307,7 @@ export async function caseDetail(caseId: string): Promise<CaseDetail> {
 
 export async function staffAction(
   caseId: string,
-  action: 'claim' | 'release' | 'close',
+  action: 'claim' | 'release' | 'close' | 'message',
   body: Record<string, unknown> = {},
 ): Promise<void> {
   const response = await fetch(`/api/staff/cases/${caseId}/${action}`, {
@@ -215,19 +318,83 @@ export async function staffAction(
   await readJson<unknown>(response)
 }
 
-export function money(minor: number, currency: string): string {
-  const amount = (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })
-  return currency === 'EGP' ? `${amount} EGP` : `${amount} ${currency}`
+async function staffGet<T>(path: string): Promise<T> {
+  return readJson<T>(await fetch(`/api/staff/${path}`, { headers: staffHeaders }))
 }
 
-export async function newCustomer(name: string): Promise<Profile> {
-  const response = await fetch('/api/demo/customers', {
+export const staffQueue = async () => (await staffGet<{ items: QueueItem[] }>('queue')).items
+export const inventory = () => staffGet<StockItem[]>('inventory')
+export const staffOrders = () => staffGet<StaffOrder[]>('orders')
+
+// On a call the customer is whoever the call identified; otherwise it is the store's customer.
+function deskHeaders(caller?: string | null): Record<string, string> {
+  return caller
+    ? { 'X-Caller-Token': caller }
+    : { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'] }
+}
+
+export async function deskStatus(caseId: string, caller?: string | null): Promise<DeskStatus> {
+  return readJson<DeskStatus>(
+    await fetch(`/api/desk/cases/${caseId}`, { headers: deskHeaders(caller) }),
+  )
+}
+
+export async function sayToStaff(
+  caseId: string,
+  text: string,
+  caller?: string | null,
+): Promise<DeskStatus> {
+  const response = await fetch(`/api/desk/cases/${caseId}/messages`, {
+    method: 'POST',
+    headers: { ...deskHeaders(caller), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text.slice(0, 1000) }),
+  })
+  return readJson<DeskStatus>(response)
+}
+
+export async function myComplaints(): Promise<MyComplaint[]> {
+  return readJson<MyComplaint[]>(await fetch('/api/desk/cases', { headers: deskHeaders() }))
+}
+
+/** The products picked so far, and how many of each. */
+export type Cart = Record<string, number>
+
+const CART_KEY = 'resolveflow.cart'
+
+export function loadCart(): Cart {
+  try {
+    return (JSON.parse(localStorage.getItem(CART_KEY) ?? '{}') as Cart | null) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+export const saveCart = (cart: Cart) => localStorage.setItem(CART_KEY, JSON.stringify(cart))
+
+const SCENARIO_KEY = 'resolveflow.scenario'
+
+/** What will happen to the next order placed in the store: a demo setting of the staff page. */
+export const loadScenario = () => localStorage.getItem(SCENARIO_KEY) ?? 'damaged'
+export const saveScenario = (scenario: string) => localStorage.setItem(SCENARIO_KEY, scenario)
+
+export function money(minor: number, currency: string): string {
+  const amount = (minor / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })
+  return `${amount} ${currency === 'EGP' ? t('EGP', 'جنيه') : currency}`
+}
+
+async function account(path: string, body: Record<string, unknown>): Promise<Profile> {
+  const response = await fetch(`/api/demo/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(body),
   })
   return readJson<Profile>(response)
 }
+
+export const signIn = (name: string, password: string) => account('login', { name, password })
+
+export const createAccount = (name: string, password: string) =>
+  account('accounts', { name, password, language: language(), claim: oldCustomer(name) })
 
 export async function catalog(): Promise<Product[]> {
   return readJson<Product[]>(await fetch('/api/demo/catalog'))
@@ -244,14 +411,17 @@ export async function myOrders(): Promise<ShopOrder[]> {
   return readJson<ShopOrder[]>(response)
 }
 
-export async function placeOrder(sku: string, quantity: number, scenario: string): Promise<ShopOrder> {
+export async function placeOrder(cart: Cart, scenario: string): Promise<ShopOrder> {
   const response = await fetch('/api/demo/orders', {
     method: 'POST',
     headers: {
       'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'],
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ sku, quantity, scenario }),
+    body: JSON.stringify({
+      items: Object.entries(cart).map(([sku, quantity]) => ({ sku, quantity })),
+      scenario,
+    }),
   })
   return readJson<ShopOrder>(response)
 }

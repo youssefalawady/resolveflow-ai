@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react'
 
-import { Conversation } from './console/Conversation'
-import { Operations } from './console/Operations'
+import { direction, useLanguage } from './console/language'
+import { Staff } from './console/Staff'
+import { Store } from './console/Store'
 import { VoiceLab } from './voice-lab/VoiceLab'
 
 type Health = 'checking' | 'online' | 'offline'
-
-const PAGES = [
-  { path: '/', label: 'Live demo' },
-  { path: '/cases', label: 'Cases & agents' },
-  { path: '/voice-lab', label: 'Voice lab' },
-]
 
 function useHealth(): Health {
   const [health, setHealth] = useState<Health>('checking')
@@ -30,56 +25,19 @@ function useHealth(): Health {
   return health
 }
 
-function LiveDemo() {
-  const [caseId, setCaseId] = useState<string | null>(null)
-  return (
-    <div className="split">
-      <Conversation onCase={setCaseId} />
-      <Operations focus={caseId} live />
-    </div>
-  )
+function StaffPage() {
+  return <Staff health={useHealth()} />
 }
 
+/** Two separate pages: the store for customers, and /staff for the company. */
 export default function App() {
-  const [path, setPath] = useState(window.location.pathname)
-  const health = useHealth()
+  const language = useLanguage()
   useEffect(() => {
-    const back = () => setPath(window.location.pathname)
-    window.addEventListener('popstate', back)
-    return () => window.removeEventListener('popstate', back)
-  }, [])
-  const go = (next: string) => {
-    window.history.pushState(null, '', next)
-    setPath(next)
-  }
+    document.documentElement.lang = language
+    document.documentElement.dir = window.location.pathname === '/voice-lab' ? 'ltr' : direction()
+  }, [language])
+  const path = window.location.pathname
   if (path === '/voice-lab') return <VoiceLab />
-  return (
-    <div className="console">
-      <nav className="topbar" aria-label="Main">
-        <strong className="brand">
-          ResolveFlow <span>AI</span>
-        </strong>
-        {PAGES.map((page) => (
-          <a
-            key={page.path}
-            href={page.path}
-            className={path === page.path ? 'tab tab--on' : 'tab'}
-            onClick={(event) => {
-              if (page.path === '/voice-lab') return
-              event.preventDefault()
-              go(page.path)
-            }}
-          >
-            {page.label}
-          </a>
-        ))}
-        <span className={`health health--${health}`}>API {health}</span>
-      </nav>
-      {/* The live demo stays mounted, so switching pages keeps the conversation. */}
-      <div className={path === '/cases' ? 'hidden' : undefined}>
-        <LiveDemo />
-      </div>
-      {path === '/cases' && <Operations />}
-    </div>
-  )
+  if (path === '/staff' || path === '/cases') return <StaffPage />
+  return <Store />
 }

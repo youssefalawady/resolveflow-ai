@@ -60,6 +60,13 @@ async def test_the_client_returns_both_readings() -> None:
     transcript = await asr_with(200, reply(english="Order was a broken")).transcribe(WAV)
     assert transcript.text == "الأوردر وصل مكسور"
     assert transcript.alternatives == ["Order was a broken"]
+    assert transcript.voice is None  # an older speech service does not send it
+
+
+async def test_the_client_passes_on_how_the_voice_sounds() -> None:
+    assert (await asr_with(200, reply(voice="female")).transcribe(WAV)).voice == "female"
+    with pytest.raises(AsrUnavailable):
+        await asr_with(200, reply(voice="robot")).transcribe(WAV)
 
 
 @pytest.mark.parametrize(

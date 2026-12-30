@@ -1,8 +1,77 @@
 # Project Status
 
-Last updated: **16 December 2026**
+Last updated: **30 December 2026**
 
-## Team integration on 16 December
+## Male and female word forms (30 December)
+
+- The speech service also returns `voice`: male, female or null, from the pitch of the voice. The
+  reply writer uses it only to pick Arabic forms (معاك / معاكي). The customer's own words come first.
+- Checked on 11 labelled public clips (10 right, 1 unsure) and 10 generated voices (7 right, 3
+  unsure). Not yet tried on a call through a real microphone.
+- Prompts: work amounts out before giving a number, and keep text shorter. Not measured live.
+- Tests now run complaints on the scenario date; on the real clock their policy windows had ended.
+- Known problem: a spoken reply takes about 7 s, and the first one after an idle time took 72 s.
+
+## Store and staff pages (20 December)
+
+- The web app is now two separate pages. `/` is the store: products, a cart that becomes one order
+  with a line per product, the customer's orders with the state of each complaint, and a round
+  button that opens the assistant (call or chat). It shows nothing internal. `/staff` is the
+  company: cases and agents live, the problems that need a person, inventory, orders, and the demo
+  setting for what happens to the next order (`/cases` still opens it).
+- A problem the assistant could not settle shows what it is, fixed steps for solving it per
+  escalation reason (`domain/staff_guide.py`, not model text), and the escalation agent's note.
+- Staff who hold the case and the customer can write to each other (`staff.message`,
+  `customer.message` events; `/staff/cases/{id}/message`, `/desk/cases`). On a call the line stays
+  open after the handoff: staff messages are spoken to the caller, and the caller's words go to
+  staff as text. Closing needs an answer for the customer; the staff note stays internal.
+- Staff actions still move no money or stock. A refund or replacement that staff promise is not
+  carried out by the system: that needs a team decision and its own idempotent action.
+- `POST /demo/orders` now takes `items` (a list of SKU and quantity) instead of one SKU.
+- A call made while signed in to the store checks the spoken name against that account at once, and
+  the order must be on that account. The caller hears that the name differs, never the right name.
+- Store accounts have a name and a password (`routes/accounts.py`), so each customer sees only their
+  own orders. **Schema change for the A1 owner to review:** new table `customer_accounts`, migration
+  `20261220_0003`; no existing table changed. Run `alembic upgrade head` after pulling. Passwords are
+  stored as salted scrypt hashes. A customer made before this keeps their orders by creating an
+  account with the same name in the same browser.
+- Limits: development and test only. There is no password reset and no limit on tries, the API still
+  trusts the random `X-Demo-Customer-Ref`, and the passwordless `POST /demo/customers` remains for
+  tests and scripts. This is not sign-in for a public site.
+- Both pages are in Arabic (right to left) and English, with a button to switch. Agent summaries,
+  hand-off notes and reason codes stay as they were written.
+- Verified: 301 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint, build and
+  32 tests. Live in the browser with Claude Sonnet 5.5: cart order, complaint by chat, escalation,
+  staff answer and close, and the outcome in the store. Not yet verified: the handoff on a spoken
+  call through a real microphone.
+
+## Web call (18 December)
+
+- Merged #14, #15 and #18 into `main`: the voice bridge to the complaint workflow (Nemotron ASR,
+  Claude dialog in Egyptian Arabic and English, ElevenLabs replies with a Magpie fallback), the
+  staff operations view, the web console and the development-only demo shop.
+- New on `feature/web-call`: the customer rings the assistant from the web page. It greets the
+  caller as Mostafa and asks their name, then "what's the problem?"; the caller tells the problem
+  and the order number together, as to a person. It continues only when the order exists and the
+  name matches its customer, and the problem already told goes straight to intake; then the usual conversation, case, policy and agents
+  run as that customer. The page listens hands-free and ends each turn on 0.9 s of silence.
+- Identity on a call is a server-signed caller token (`CALL_SIGNING_KEY`, random per process if
+  unset). Name plus order number is demo-level identity; a real line needs a one-time code or the
+  caller's verified number. Wrong details and unknown orders get the same answer.
+- The who-is-calling replies are worded by Claude like a person on the phone: it says when it
+  did not catch the words, repeats back the part it heard, and does not repeat itself. Claude
+  sees only what the caller said, nothing stored. The reader handles misheard words ("ركب الأرض")
+  and numbers spoken in pieces; after a failed lookup the name is kept and only the number asked
+  again. Checked live with garbled text from a real call.
+- The reader also takes the problem, helped by the store's public product names ("ديس كلام" is
+  Desk lamp), so the assistant says the problem back before asking for the order number. Checked
+  live by replaying the recognized text of a real call (20 December).
+- Verified: 287 API tests, Ruff, format, strict mypy, `alembic check`; web tsc, ESLint and 24
+  tests. Live by text with Claude Sonnet 5.5: a caller saying "منى" matched customer "Mona", then
+  intake, confirmation and offers. Not yet verified: a spoken call through a real microphone.
+- Still open: a phone number (Twilio Media Streams is the
+  proposed route), deployment, rehearsal, CP3 owner review and the hosted-model evaluation budget.
+
 
 This summary supersedes older branch-specific next steps and PR states below. Checkpoints 1 and 2 merged in #1 and #2. The integration candidate includes the following work.
 

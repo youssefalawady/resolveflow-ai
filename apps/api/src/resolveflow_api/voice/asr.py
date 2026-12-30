@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from resolveflow_api.voice.numbers import spoken_digits_to_numbers
 
 Reading = Annotated[str, Field(max_length=4000)]
+# How the voice sounds, from its pitch. A guess for word forms only; None when unsure.
+Voice = Literal["male", "female"]
 
 
 class AsrUnavailable(RuntimeError):
@@ -29,6 +31,7 @@ class Transcript(BaseModel):
     english: Reading
     seconds: float
     ms: int
+    voice: Voice | None = None
 
     @property
     def text(self) -> str:

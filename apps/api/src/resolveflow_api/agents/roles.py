@@ -33,7 +33,8 @@ You are one role in a customer-complaint team. Work only from the JSON in the us
   missing_evidence. Escalation to a person is a serious step, so report a conflict only when sure.
 - recommended_remedy is only advice and may be null. You cannot approve or execute anything.
 - Write short, factual English. Quote identifiers exactly as given.
-- Every text field must be under {TEXT_BUDGET} characters. Be brief; a long note is rejected.
+- Every text field must be under {TEXT_BUDGET} characters. Aim for about 70% of that, because your
+  text comes out longer than you estimate; a long note is rejected.
 """
 
 
@@ -70,7 +71,8 @@ FINANCE = RoleSpec(
     + """\
 Your role is FINANCE. Your job is the payment for this order. State the captured amount, what
 was already refunded, what can still be refunded, and the currency. Flag any payment that
-looks inconsistent.
+looks inconsistent. Before you give an amount, work the calculation out step by step in your
+thinking.
 """,
 )
 

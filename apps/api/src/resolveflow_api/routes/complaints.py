@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from resolveflow_api.agents import events
+from resolveflow_api.agents.caller import PROCESS_KEY
 from resolveflow_api.agents.contracts import AgentRole, Finding
 from resolveflow_api.agents.dialog import Dialog, DialogReply, DialogState
 from resolveflow_api.agents.intake import IntakeProposal, propose_intake
@@ -37,7 +38,7 @@ from resolveflow_api.domain.complaint_contracts import (
 )
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
-from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
+from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript, Voice
 from resolveflow_api.voice.tts import (
     ElevenLabsTts,
     FallbackTts,
@@ -86,6 +87,7 @@ class HeardSpeech(BaseModel):
     english: str
     seconds: float
     alternatives: list[str]
+    voice: Voice | None
 
     @classmethod
     def of(cls, transcript: Transcript) -> "HeardSpeech":
@@ -96,6 +98,7 @@ class HeardSpeech(BaseModel):
             english=transcript.english,
             seconds=transcript.seconds,
             alternatives=transcript.alternatives,
+            voice=transcript.voice,
         )
 
 
@@ -344,6 +347,7 @@ class DialogTurn(BaseModel):
     alternatives: Annotated[
         list[Annotated[str, StringConstraints(max_length=1000)]], Field(max_length=2)
     ] = []
+    voice: Voice | None = None  # how this turn sounded, from POST /complaints/speech
 
 
 @router.post("/conversation")
@@ -360,13 +364,28 @@ async def converse(
     The reply says what to tell the customer and carries the state for the next turn. Opening the
     case and every remedy go through the same checks as POST /complaints and /continue.
     """
+    if body.state.stage == "identify":
+        raise HTTPException(status_code=422, detail="Calls go through /calls/turn.")
+    return await dialog_turn(body, background, session, now, agents, customer_ref)
+
+
+async def dialog_turn(
+    body: DialogTurn,
+    background: BackgroundTasks,
+    session: AsyncSession,
+    now: datetime,
+    agents: AgentWorkflow | None,
+    customer_ref: str,
+    signing_key: bytes = PROCESS_KEY,
+    account: str | None = None,
+) -> DialogReply:
+    """One turn for a known customer, or for an unidentified caller (customer_ref "")."""
     if agents is None:
         raise HTTPException(status_code=503, detail="Agents are switched off.")
     alternatives = body.alternatives if body.alternatives else None
+    dialog = Dialog(session, now, agents.llm, customer_ref, signing_key, account)
     try:
-        reply = await Dialog(session, now, agents.llm, customer_ref).turn(
-            body.state, body.text, alternatives
-        )
+        reply = await dialog.turn(body.state, body.text, alternatives, body.voice)
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
         raise complaint_error(error) from error
     except ModelError as error:
