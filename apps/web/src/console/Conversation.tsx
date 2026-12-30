@@ -10,6 +10,7 @@ import {
   startCall,
   type DialogReply,
   type DialogState,
+  type Voice,
 } from './api'
 import { t, type Text } from './language'
 import { openListener, ring, type Listener } from './call'
@@ -264,6 +265,7 @@ export function Conversation() {
     text: string,
     alternatives: string[] = [],
     live: () => boolean = () => true,
+    voice: Voice = null,
   ): Promise<DialogReply | null> {
     if (!text.trim()) return null
     setLines((all) => [...all, { who: 'customer', text }])
@@ -283,8 +285,8 @@ export function Conversation() {
     try {
       const reply =
         onCall && current
-          ? await callTurn(text, current, alternatives)
-          : await converse(text, current, alternatives)
+          ? await callTurn(text, current, alternatives, voice)
+          : await converse(text, current, alternatives, voice)
       if (!live()) return null // the call this belonged to has ended
       stateNow.current = reply.state
       setLines((all) => [...all, { who: 'agent', text: reply.say }])
@@ -383,7 +385,7 @@ export function Conversation() {
           setBusy(null)
           continue
         }
-        const reply = await send(heard.text, heard.alternatives, live)
+        const reply = await send(heard.text, heard.alternatives, live, heard.voice)
         if (!reply || !live()) continue
         await speakOnCall(reply.say)
         if (!live()) break
@@ -406,7 +408,7 @@ export function Conversation() {
       setBusy(t('Listening...', 'بيسمع...'))
       try {
         const heard = await hear(wav)
-        await send(heard.text, heard.alternatives)
+        await send(heard.text, heard.alternatives, undefined, heard.voice)
       } catch (error) {
         console.warn(`Recording not understood: ${(error as Error).message}`)
         setLines((all) => [...all, { who: 'error', text: t('I did not hear that well. Try again.', 'ما سمعتش كويس. جرّب تاني.') }])

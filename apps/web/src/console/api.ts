@@ -47,6 +47,9 @@ const staffHeaders = { 'X-Staff-Id': STAFF_ID }
 
 export type Stage = 'identify' | 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
 
+/** How the voice sounds, for Arabic word forms only; null when unsure. */
+export type Voice = 'male' | 'female' | null
+
 export type DialogState = {
   stage: Stage
   said: string[]
@@ -55,6 +58,7 @@ export type DialogState = {
   case_id: string | null
   proposal_id: string | null
   history: string[]
+  voice?: Voice
   // On a call: who the caller said they are, and the server-signed token once checked.
   caller_name?: string | null
   caller_order?: string | null
@@ -91,7 +95,7 @@ export type ShopOrder = {
   lines: { description: string; quantity: number; delivered_quantity: number; unit_price_minor: number }[]
 }
 
-export type Heard = { text: string; language: string; alternatives: string[] }
+export type Heard = { text: string; language: string; alternatives: string[]; voice?: Voice }
 
 export type CaseRow = {
   case_id: string
@@ -229,10 +233,12 @@ export async function converse(
   text: string,
   state: DialogState | null,
   alternatives: string[] = [],
+  voice: Voice = null,
 ): Promise<DialogReply> {
   const body: Record<string, unknown> = { text }
   if (state) body.state = state
   if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
+  if (voice) body.voice = voice
   const response = await fetch('/api/complaints/conversation', {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
@@ -251,9 +257,11 @@ export async function callTurn(
   text: string,
   state: DialogState,
   alternatives: string[] = [],
+  voice: Voice = null,
 ): Promise<DialogReply> {
   const body: Record<string, unknown> = { text, state }
   if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
+  if (voice) body.voice = voice
   // Signed in to the store: the name and the order are checked against that account.
   const account = loadProfile()?.customer_ref
   const response = await fetch('/api/calls/turn', {

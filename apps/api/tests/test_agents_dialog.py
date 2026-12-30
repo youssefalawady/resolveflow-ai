@@ -352,3 +352,26 @@ async def test_the_model_words_the_reply_but_cannot_change_an_amount(
 
 def test_numbers_in_reads_both_digit_sets() -> None:
     assert numbers_in("نرجّعلك ٩٠٠ جنيه أو 1,000") == {"900", "1000"}
+
+
+async def test_the_reply_writer_learns_how_the_voice_sounds_and_keeps_it(
+    harness: Harness,  # noqa: F811
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    damaged = scenarios["damaged_item"]
+    ref = await customer_ref(db_engine, damaged)
+    said = json.dumps({"say": "معلش، قوليلي إيه اللي حصل؟"})
+    model = harness.agents_on(
+        {INTAKE: [draft(damaged.order_number, None)] * 2, WRITER: [said, said]}
+    )
+    async with client() as http:
+        headers = {"X-Demo-Customer-Ref": ref}
+        body = {"text": "عندي مشكلة في الأوردر", "voice": "female"}
+        first = await http.post("/complaints/conversation", json=body, headers=headers)
+        assert first.status_code == 200, first.text
+        state = first.json()["state"]
+        await turn(http, ref, state, "أيوه")  # too short to tell; the earlier turn still counts
+    assert state["voice"] == "female"
+    heard = [json.loads(r.input_text)["customer_voice"] for r in model.requests_for(WRITER)]
+    assert heard == ["female", "female"]

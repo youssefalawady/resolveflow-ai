@@ -236,13 +236,13 @@ describe('Calls', () => {
   it('rings the assistant, which checks who is calling before the complaint', async () => {
     callerSays.left = 1
     callerSays.hold = false
-    const turns: { state: { stage: string } }[] = []
+    const turns: { state: { stage: string }; voice?: string }[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       if (url.startsWith('/api/calls/start')) {
         return json({ state: { stage: 'identify', said: [], fields: null, language: null, case_id: null, proposal_id: null, history: [] }, say: 'أهلاً بيك، معاك مصطفى المساعد الذكي. ممكن أعرف اسم حضرتك ورقم الأوردر؟' })
       }
-      if (url === '/api/complaints/speech') return json({ text: 'أنا منى ورقم الأوردر 55555', language: 'ar', alternatives: [] })
+      if (url === '/api/complaints/speech') return json({ text: 'أنا منى ورقم الأوردر 55555', language: 'ar', alternatives: [], voice: 'female' })
       if (url === '/api/calls/turn') {
         turns.push(JSON.parse(String(init?.body)))
         return json({ state: { stage: 'intake', said: ['رقم الأوردر ORD-55555'], fields: null, language: 'ar', case_id: null, proposal_id: null, history: [], caller: 'WEB-ABC.sig', caller_order: 'ORD-55555' }, say: 'أهلاً يا منى، لقيت الأوردر رقم ORD-55555. قولّي إيه المشكلة فيه؟' })
@@ -257,6 +257,7 @@ describe('Calls', () => {
     expect(await screen.findByText(/لقيت الأوردر رقم ORD-55555/)).toBeVisible()
     expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
     expect(turns[0].state.stage).toBe('identify')
+    expect(turns[0].voice).toBe('female')
   })
 
   it('rings again after hanging up, and a late reply from the first call stays out', async () => {

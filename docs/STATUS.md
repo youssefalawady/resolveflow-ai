@@ -1,6 +1,16 @@
 # Project Status
 
-Last updated: **18 December 2026**
+Last updated: **30 December 2026**
+
+## Male and female word forms (30 December)
+
+- The speech service also returns `voice`: male, female or null, from the pitch of the voice. The
+  reply writer uses it only to pick Arabic forms (معاك / معاكي). The customer's own words come first.
+- Checked on 11 labelled public clips (10 right, 1 unsure) and 10 generated voices (7 right, 3
+  unsure). Not yet tried on a call through a real microphone.
+- Prompts: work amounts out before giving a number, and keep text shorter. Not measured live.
+- Tests now run complaints on the scenario date; on the real clock their policy windows had ended.
+- Known problem: a spoken reply takes about 7 s, and the first one after an idle time took 72 s.
 
 ## Store and staff pages (20 December)
 

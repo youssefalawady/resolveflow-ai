@@ -38,7 +38,7 @@ from resolveflow_api.domain.complaint_contracts import (
 )
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
-from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
+from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript, Voice
 from resolveflow_api.voice.tts import (
     ElevenLabsTts,
     FallbackTts,
@@ -87,6 +87,7 @@ class HeardSpeech(BaseModel):
     english: str
     seconds: float
     alternatives: list[str]
+    voice: Voice | None
 
     @classmethod
     def of(cls, transcript: Transcript) -> "HeardSpeech":
@@ -97,6 +98,7 @@ class HeardSpeech(BaseModel):
             english=transcript.english,
             seconds=transcript.seconds,
             alternatives=transcript.alternatives,
+            voice=transcript.voice,
         )
 
 
@@ -345,6 +347,7 @@ class DialogTurn(BaseModel):
     alternatives: Annotated[
         list[Annotated[str, StringConstraints(max_length=1000)]], Field(max_length=2)
     ] = []
+    voice: Voice | None = None  # how this turn sounded, from POST /complaints/speech
 
 
 @router.post("/conversation")
@@ -382,7 +385,7 @@ async def dialog_turn(
     alternatives = body.alternatives if body.alternatives else None
     dialog = Dialog(session, now, agents.llm, customer_ref, signing_key, account)
     try:
-        reply = await dialog.turn(body.state, body.text, alternatives)
+        reply = await dialog.turn(body.state, body.text, alternatives, body.voice)
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
         raise complaint_error(error) from error
     except ModelError as error:

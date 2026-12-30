@@ -7,13 +7,17 @@ Speech recognition for the voice channel, with
 `POST /transcribe` takes a WAV file (any sample rate, mono or stereo, at most 60 s) and returns:
 
 ```json
-{"best": "...", "language": "ar", "arabic": "...", "english": "...", "seconds": 4.1, "ms": 180, "model": "..."}
+{"best": "...", "language": "ar", "arabic": "...", "english": "...", "seconds": 4.1, "ms": 180, "voice": "female", "model": "..."}
 ```
 
 The audio is transcribed twice, as Arabic and as English; the fuller reading is `best`. The model
 writes a whole sentence in one script, so mixed Egyptian Arabic and English comes out with the
 English words spelled in Arabic letters. Both readings go to the Intake agent, which reads them
 together. Audio is not stored.
+
+`voice` is `"male"`, `"female"` or `null` (unsure), from the pitch of the voice (`pitch.py`; numpy,
+no model). The assistant uses it only to pick Arabic word forms, such as تحب or تحبي. It is a guess:
+the customer's own words come first, and between 150 and 180 Hz it says nothing.
 
 ## Run it (WSL2 Ubuntu with an NVIDIA GPU)
 
@@ -33,7 +37,7 @@ readings. Accuracy notes are in `docs/STATUS.md`.
 
 ## Tests
 
-`pytest apps/asr/tests` covers the language choice and needs no GPU. CI does not run this package.
+`pytest apps/asr/tests` covers the language choice and the pitch check, and needs no GPU. CI does not run this package.
 
 ## Spoken replies (TTS)
 

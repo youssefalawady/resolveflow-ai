@@ -27,9 +27,19 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from resolveflow_api.config import get_settings
-from resolveflow_api.seed import ScenarioIds, load_scenarios
+from resolveflow_api.main import app
+from resolveflow_api.routes.complaints import complaint_clock
+from resolveflow_api.seed import SCENARIO_NOW, ScenarioIds, load_scenarios
 
 API_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def complaints_happen_on_the_scenario_date() -> Iterator[None]:
+    """The scenarios have fixed dates, so on the real clock their policy windows would run out."""
+    app.dependency_overrides[complaint_clock] = lambda: SCENARIO_NOW
+    yield
+    app.dependency_overrides.pop(complaint_clock, None)
 
 
 def _test_database_url() -> str:
