@@ -8,10 +8,10 @@ import App from './App'
 const callerSays = vi.hoisted(() => ({ left: 1, hold: false }))
 vi.mock('./console/call', () => ({
   ring: async () => undefined,
-  openListener: async () => ({
+  openListener: async (recognise: (wav: Blob) => Promise<unknown>) => ({
     next: () =>
       callerSays.left-- > 0
-        ? Promise.resolve(new Blob(['wav'], { type: 'audio/wav' }))
+        ? Promise.resolve({ heard: recognise(new Blob(['wav'], { type: 'audio/wav' })) })
         : callerSays.hold
           ? new Promise<null>(() => undefined)
           : Promise.resolve(null),

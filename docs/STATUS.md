@@ -1,6 +1,21 @@
 # Project Status
 
-Last updated: **30 December 2026**
+Last updated: **31 December 2026**
+
+## Faster calls and Jais-ASR (31 December)
+
+- Hearing: `ASR_ENGINE=jais` runs Jais-ASR instead of Nemotron (see `apps/asr/README.md`).
+- The wait from the caller's last word to the first sound of the reply was 7.7 s (median of 8
+  replies, Jais and `eleven_v4` in both) and is now 4.5 s; 4.2 and 4.8 s in the web page with a
+  recording as the microphone. With `eleven_v4_turbo` as the voice it is 3.5 s. What changed:
+  - Replies on a web call are played while ElevenLabs makes them (`POST /complaints/speak/live`,
+    raw PCM). A stalled request is retried after 6 s.
+  - Speech recognition starts after 0.4 s of silence; the result is dropped if the caller goes on.
+  - While finding out who is calling, one Claude call reads the caller and drafts the reply. The
+    draft is used only when it asks for what the code decided to ask and passes the number checks.
+  - Connections stay open, and the first Claude request is made while the greeting plays.
+- Not done: interrupting the assistant while it speaks, and one Claude call for the later steps
+  (intake still uses two). Not verified: a call with a real microphone.
 
 ## Male and female word forms (30 December)
 
@@ -10,7 +25,7 @@ Last updated: **30 December 2026**
   unsure). Not yet tried on a call through a real microphone.
 - Prompts: work amounts out before giving a number, and keep text shorter. Not measured live.
 - Tests now run complaints on the scenario date; on the real clock their policy windows had ended.
-- Known problem: a spoken reply takes about 7 s, and the first one after an idle time took 72 s.
+- Known problem then: a spoken reply took about 7 s, and the first one after an idle time 72 s.
 
 ## Store and staff pages (20 December)
 

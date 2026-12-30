@@ -295,6 +295,20 @@ export async function speak(
   return { audio: await response.blob(), provider: response.headers.get('X-Tts-Provider') ?? '' }
 }
 
+/** A reply as raw sound that can be played while it is still being made, or null. */
+export async function speakLive(
+  text: string,
+  language: 'ar' | 'en',
+): Promise<{ body: ReadableStream<Uint8Array>; rate: number } | null> {
+  const response = await fetch('/api/complaints/speak/live', {
+    method: 'POST',
+    headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text.slice(0, 600), language }),
+  })
+  const rate = Number(response.headers.get('X-Audio-Rate'))
+  return response.ok && response.body && rate ? { body: response.body, rate } : null
+}
+
 export async function listCases(): Promise<CaseRow[]> {
   const response = await fetch('/api/staff/cases?limit=50', { headers: staffHeaders })
   return (await readJson<{ items: CaseRow[] }>(response)).items

@@ -4,18 +4,24 @@ Only the reply text the customer is about to hear is sent. Case references are l
 shown on screen, and read aloud they are noise.
 """
 
+import logging
 import re
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 import httpx2 as httpx
 
+logger = logging.getLogger(__name__)
+
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
+LIVE_TIMEOUT_SECONDS = 6.0  # to connect, and between two pieces of live audio
 ELEVENLABS = "https://api.elevenlabs.io"
 REFERENCE = re.compile(
     r"\s*\((?:رقم|number) [0-9A-F]{8}\)|(?:رقم الشكوى|Complaint|Number|number) [0-9A-F]{8}\.?"
 )
 Language = Literal["ar", "en"]
+LIVE_RATE = 24_000  # Hz; live audio is 16-bit mono PCM, so a browser can play it as it arrives
 
 
 class TtsUnavailable(RuntimeError):
@@ -90,8 +96,26 @@ class ElevenLabsTts:
         self.model_id = model_id
         self.timeout = timeout_seconds
         self.transport = transport
+        self._line: httpx.AsyncClient | None = None
 
-    async def speak(self, text: str, language: Language) -> SpokenAudio:
+    def line(self) -> httpx.AsyncClient:
+        """One connection kept open during a call, so each reply skips connecting again."""
+        if self._line is None:
+            self._line = httpx.AsyncClient(
+                timeout=LIVE_TIMEOUT_SECONDS,
+                transport=self.transport,
+                limits=httpx.Limits(max_keepalive_connections=5, keepalive_expiry=120),
+            )
+        return self._line
+
+    async def connect(self) -> None:
+        """Open the connection before the first reply needs it. Makes no speech, costs nothing."""
+        try:
+            await self.line().get(f"{ELEVENLABS}/v1/models", headers={"xi-api-key": self.api_key})
+        except httpx.HTTPError:
+            logger.warning("Connecting to ElevenLabs early failed.")
+
+    def body(self, text: str, language: Language) -> dict[str, object]:
         body: dict[str, object] = {
             "text": spoken_text(text),
             "model_id": self.model_id,
@@ -104,13 +128,16 @@ class ElevenLabsTts:
         }
         if self.model_id != "eleven_multilingual_v2":  # that model rejects language_code
             body["language_code"] = language
+        return body
+
+    async def speak(self, text: str, language: Language) -> SpokenAudio:
         try:
             async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
                 response = await client.post(
                     f"{ELEVENLABS}/v1/text-to-speech/{self.voice_id}",
                     params={"output_format": "mp3_44100_128"},
                     headers={"xi-api-key": self.api_key},
-                    json=body,
+                    json=self.body(text, language),
                 )
         except httpx.HTTPError as error:
             raise TtsUnavailable("ElevenLabs did not answer.") from error
@@ -122,6 +149,36 @@ class ElevenLabsTts:
         if len(audio) > MAX_AUDIO_BYTES:
             raise TtsUnavailable("ElevenLabs returned too much audio.")
         return SpokenAudio(audio, media_type, "elevenlabs")
+
+    async def live(self, text: str, language: Language) -> AsyncIterator[bytes]:
+        """The same speech as raw PCM (LIVE_RATE), piece by piece while it is being made.
+
+        A caller is waiting, so a stalled request is given up early and tried once more; once
+        sound has gone out it is never started again.
+        """
+        for attempt in (1, 2):
+            sent = 0
+            try:
+                async with self.line().stream(
+                    "POST",
+                    f"{ELEVENLABS}/v1/text-to-speech/{self.voice_id}/stream",
+                    params={"output_format": f"pcm_{LIVE_RATE}"},
+                    headers={"xi-api-key": self.api_key},
+                    json=self.body(text, language),
+                ) as response:
+                    if response.status_code != 200:
+                        raise TtsUnavailable(f"ElevenLabs failed ({response.status_code}).")
+                    async for piece in response.aiter_bytes():
+                        sent += len(piece)
+                        if sent > MAX_AUDIO_BYTES:
+                            raise TtsUnavailable("ElevenLabs returned too much audio.")
+                        yield piece
+                if not sent:
+                    raise TtsUnavailable("ElevenLabs returned no audio.")
+                return
+            except httpx.HTTPError as error:
+                if sent or attempt == 2:
+                    raise TtsUnavailable("ElevenLabs did not answer.") from error
 
 
 class FallbackTts:

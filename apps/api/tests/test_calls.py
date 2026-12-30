@@ -163,12 +163,45 @@ async def test_a_told_problem_is_acknowledged_before_the_order_number_is_asked(
         told = await say(http, unclear["state"], "طلبت خمسة ديس كلام جال أربعة")
     assert told["say"] == "آسف إن وصلك 4 من 5. رقم الأوردر كام؟"
     assert told["state"]["caller_problem"] == heard
-    written = [json.loads(request.input_text) for request in model.requests_for(WRITER)]
+    sent = [json.loads(request.input_text) for request in model.requests_for(WRITER)]
+    written = [body for body in sent if "required_message" in body]  # not the combined call
     assert "إيه المشكلة" in written[1]["required_message"]  # not understood: asked again
     assert "رقم الأوردر" in written[2]["required_message"]
     assert written[2]["facts"]["heard"] == {"name": "محمد", "problem": heard, "order": None}
     read = json.loads(model.requests_for(CALLER)[2].input_text)
     assert read["store_products"]  # product names help with misheard words
+
+
+async def test_one_model_call_reads_the_caller_and_words_the_reply(phone: Harness) -> None:
+    harness = phone  # noqa: F811
+
+    def drafted(name: str | None, problem: str | None, asks: str, words: str) -> str:
+        return json.dumps(
+            {"name": name, "order_number": None, "problem": problem, "asks": asks, "say": words}
+        )
+
+    model = harness.agents_on(
+        {
+            CALLER: [
+                drafted("منى", None, "ask_problem", "أهلاً يا منى، خير إيه اللي حصل؟</br>}"),
+                drafted(None, "السماعة مكسورة", "ask_name", "ممكن اسمك؟"),  # asks the wrong thing
+                drafted(None, None, "ask_order", "الأوردر 99999 صح؟"),  # a number nobody said
+                drafted(None, None, "ask_order", "ألف سلامة على السماعة. رقم الأوردر كام؟"),
+            ],
+        }
+    )
+    async with client() as http:
+        turn = (await http.post("/calls/start")).json()
+        heard = []
+        for text in ("أنا منى", "السماعة مكسورة", "مش عارفة", "ثانية"):
+            turn = await say(http, turn["state"], text)
+            heard.append(turn["say"])
+    fixed = "تمام، ورقم الأوردر كام عشان أشوفه؟"
+    assert heard == ["أهلاً يا منى، خير إيه اللي حصل؟", fixed, fixed, fixed]
+    # Only the draft that asked for the wrong thing needed the separate writer.
+    combined = model.requests_for(CALLER)
+    writer_only = [r for r in model.requests_for(WRITER) if r not in combined]
+    assert len(combined) == 4 and len(writer_only) == 1
 
 
 async def test_a_call_cannot_skip_or_forge_the_check(

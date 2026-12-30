@@ -424,8 +424,16 @@ You write the next spoken reply of a store's customer service assistant on a pho
 """
 
 
+# While finding out who is calling, one model call reads the caller and drafts the reply.
+CALLER_AND_REPLY_RULES = callers.CALLER_RULES + callers.DRAFT_RULES + WRITER_RULES
+
+
 # "Get well soon": for people, not for a broken lamp.
 GET_WELL = re.compile(r"[أا]لف سلام[ةه]|سلامتك")
+
+
+# A draft sometimes ends in a stray "}" or "</br>": never words, so never shown or spoken.
+MARKUP = re.compile(r"</?[A-Za-z][^<>]*>|[{}<>`\[\]]")
 
 
 class Dialog:
@@ -444,6 +452,12 @@ class Dialog:
         self.customer_ref = customer_ref
         self.signing_key = signing_key
         self.account = account  # the store account a call was made from, while identifying
+        self.draft: str | None = None  # a reply already worded while reading the caller
+
+    @staticmethod
+    async def warm_up(llm: StructuredLLM) -> None:
+        """Make the call's first request early, while the greeting plays: it can be slow."""
+        await callers.read_details(llm, "-", None, None, rules=CALLER_AND_REPLY_RULES)
 
     def workflow(self) -> ComplaintWorkflow:
         return ComplaintWorkflow(self.session, self.now)
@@ -534,30 +548,37 @@ class Dialog:
             "required_message": reply.say,
             "facts": facts,
         }
-        try:
-            draft = await self.llm.generate(
-                ReplyDraft,
-                instructions=WRITER_RULES,
-                input_text=json.dumps(payload, ensure_ascii=False, default=str),
-            )
-        except Exception as error:
-            logger.warning("Writing the reply failed: %s", type(error).__name__)
-            return reply.say
+        if self.draft:
+            drafted = self.draft
+        else:
+            try:
+                written = await self.llm.generate(
+                    ReplyDraft,
+                    instructions=WRITER_RULES,
+                    input_text=json.dumps(payload, ensure_ascii=False, default=str),
+                )
+            except Exception as error:
+                logger.warning("Writing the reply failed: %s", type(error).__name__)
+                return reply.say
+            drafted = written.say
         allowed = numbers_in(reply.say + json.dumps(facts, ensure_ascii=False, default=str))
         if heard:
             allowed |= numbers_in(text)
+        drafted = " ".join(MARKUP.sub(" ", drafted).split())
+        if not drafted:
+            return reply.say
         # Amounts the message states must survive the rewording; reference numbers may go.
         offered = reply.case.proposals if reply.case is not None else ()
         amounts = {money(p.amount_minor, p.currency, "en") for p in offered if p.amount_minor}
         must = {n for n in numbers_in(" ".join(amounts)) if n in numbers_in(reply.say)}
-        said = numbers_in(draft.say)
+        said = numbers_in(drafted)
         if not said <= allowed or not must <= said:
             logger.warning("A drafted reply changed the numbers; the fixed text is used.")
             return reply.say
-        if GET_WELL.search(draft.say):
+        if GET_WELL.search(drafted):
             logger.warning("A drafted reply wished a product well; the fixed text is used.")
             return reply.say
-        return draft.say
+        return drafted
 
     async def step(
         self, state: DialogState, text: str, alternatives: list[str] | None
@@ -583,6 +604,16 @@ class Dialog:
         done = state.model_copy(update={"stage": "done", "tries": tries})
         return DialogReply(state=done, say=callers.TEXT[state.language or "ar"]["give_up"])
 
+    def ask(
+        self, what: callers.Asks, details: callers.CallerTurn, state: DialogState, told: list[str]
+    ) -> DialogReply:
+        """Ask the caller for the next detail, in the drafted words when they ask for the same."""
+        self.draft = details.say if details.asks == what else None
+        say = callers.TEXT[state.language or "ar"][what].format(
+            name=callers.first_name(state.caller_name or "")
+        )
+        return DialogReply(state=state.model_copy(update={"said": told}), say=say)
+
     async def identify(
         self, state: DialogState, text: str, alternatives: list[str] | None
     ) -> DialogReply:
@@ -603,6 +634,15 @@ class Dialog:
             alternatives,
             known_problem=state.caller_problem,
             products=products,
+            rules=CALLER_AND_REPLY_RULES,
+            writing={
+                "language": language,
+                "customer_voice": state.voice,
+                "conversation": state.history[-8:] or None,
+                "required_messages": {
+                    ask: lines[ask] for ask in ("ask_name", "ask_problem", "ask_order")
+                },
+            },
         )
         name = details.name or state.caller_name
         number = (
@@ -617,7 +657,7 @@ class Dialog:
             update={"caller_name": name, "caller_order": number, "caller_problem": problem}
         )
         if not name:
-            return DialogReply(state=state.model_copy(update={"said": told}), say=lines["ask_name"])
+            return self.ask("ask_name", details, state, told)
         if details.name and self.account:
             async with self.session.begin():
                 registered = await callers.customer_name(self.session, self.account)
@@ -627,10 +667,8 @@ class Dialog:
                     lines["wrong_name"],
                 )
         if not number:
-            first = callers.first_name(name)
             # What is wrong comes first, as a person would ask; then the number to look it up.
-            say = lines["ask_order"] if problem else lines["ask_problem"].format(name=first)
-            return DialogReply(state=state.model_copy(update={"said": told}), say=say)
+            return self.ask("ask_order" if problem else "ask_problem", details, state, told)
         async with self.session.begin():
             owner = await callers.order_owner(self.session, number)
         if (

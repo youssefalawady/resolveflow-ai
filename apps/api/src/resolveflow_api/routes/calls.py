@@ -12,13 +12,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.agents import caller
-from resolveflow_api.agents.dialog import DialogReply, DialogState
+from resolveflow_api.agents.dialog import Dialog, DialogReply, DialogState
 from resolveflow_api.config import get_settings
 from resolveflow_api.domain.case_state import CaseState
 from resolveflow_api.routes.complaints import (
     Agents,
     Clock,
     DialogTurn,
+    LiveTts,
     complaint_session,
     dialog_turn,
 )
@@ -40,11 +41,21 @@ def call_key() -> bytes:
 
 
 @router.post("/start")
-async def start_call(session: Session, language: Literal["ar", "en"] = "ar") -> DialogReply:
+async def start_call(
+    session: Session,
+    background: BackgroundTasks,
+    agents: Agents,
+    tts: LiveTts,
+    language: Literal["ar", "en"] = "ar",
+) -> DialogReply:
     """Answer a call: greet the caller and ask who they are.
 
     The language is only for this greeting; after it the assistant follows the caller's own.
     """
+    if agents is not None and get_settings().agents_provider != "off":
+        background.add_task(Dialog.warm_up, agents.llm)
+    if tts is not None:
+        background.add_task(tts.connect)
     del session  # calls exist only where the complaint routes do (development and test)
     return DialogReply(state=DialogState(stage="identify"), say=caller.TEXT[language]["greeting"])
 

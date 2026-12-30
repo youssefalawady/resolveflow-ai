@@ -4,9 +4,9 @@
 
 import { toWav } from './recorder'
 
-export type Listener = {
-  /** The next thing the caller says, or null once the call is closed. */
-  next: () => Promise<Blob | null>
+export type Listener<T> = {
+  /** The next thing the caller says, being recognised already, or null once the call is closed. */
+  next: () => Promise<{ heard: Promise<T> } | null>
   pause: () => void
   resume: () => void
   close: () => void
@@ -20,11 +20,16 @@ export type Listener = {
 }
 
 const SILENCE_TO_END_S = 0.9
+/**
+ * After this much silence the words so far are sent for recognition, without waiting to be sure the
+ * caller finished. If they go on, that result is dropped and the whole utterance is sent later.
+ */
+const SILENCE_TO_RECOGNISE_S = 0.4
 const MIN_SPEECH_S = 0.4
 const MAX_SPEECH_S = 25
 const PRE_ROLL_FRAMES = 6
 
-export async function openListener(): Promise<Listener> {
+export async function openListener<T>(recognise: (wav: Blob) => Promise<T>): Promise<Listener<T>> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   })
@@ -42,29 +47,38 @@ export async function openListener(): Promise<Listener> {
   let current = 0
   let utterance: Float32Array[] = []
   let recent: Float32Array[] = []
-  const ready: Blob[] = []
-  let waiting: ((wav: Blob | null) => void) | null = null
+  type Utterance = { heard: Promise<T> }
+  let early: Utterance | null = null // recognition started in the pause the caller is in now
+  const ready: Utterance[] = []
+  let waiting: ((said: Utterance | null) => void) | null = null
 
-  const deliver = (wav: Blob | null) => {
+  const deliver = (said: Utterance | null) => {
     if (waiting) {
       const resolve = waiting
       waiting = null
-      resolve(wav)
-    } else if (wav) ready.push(wav)
+      resolve(said)
+    } else if (said) ready.push(said)
+  }
+
+  /** Send the utterance so far for recognition; null when it is too short to be speech. */
+  const send = (): Utterance | null => {
+    const length = utterance.reduce((total, chunk) => total + chunk.length, 0)
+    if (length / context.sampleRate - quietSeconds < MIN_SPEECH_S) return null
+    const pcm = new Float32Array(length)
+    let offset = 0
+    for (const chunk of utterance) {
+      pcm.set(chunk, offset)
+      offset += chunk.length
+    }
+    const heard = recognise(toWav(pcm, context.sampleRate))
+    heard.catch(() => undefined) // it may be dropped; whoever takes it sees the error
+    return { heard }
   }
 
   const finish = () => {
-    const length = utterance.reduce((total, chunk) => total + chunk.length, 0)
-    const spoken = length / context.sampleRate - quietSeconds
-    if (spoken >= MIN_SPEECH_S) {
-      const pcm = new Float32Array(length)
-      let offset = 0
-      for (const chunk of utterance) {
-        pcm.set(chunk, offset)
-        offset += chunk.length
-      }
-      deliver(toWav(pcm, context.sampleRate))
-    }
+    const said = early ?? send()
+    if (said) deliver(said)
+    early = null
     speaking = false
     utterance = []
     quietSeconds = 0
@@ -91,7 +105,11 @@ export async function openListener(): Promise<Listener> {
       return
     }
     utterance.push(frame)
-    quietSeconds = rms > threshold * 0.7 ? 0 : quietSeconds + frameSeconds
+    if (rms > threshold * 0.7) {
+      quietSeconds = 0
+      early = null // still talking
+    } else quietSeconds += frameSeconds
+    if (!early && quietSeconds >= SILENCE_TO_RECOGNISE_S && quietSeconds < SILENCE_TO_END_S) early = send()
     const total = utterance.length * frameSeconds
     if (quietSeconds >= SILENCE_TO_END_S || total >= MAX_SPEECH_S) finish()
   }
@@ -100,8 +118,8 @@ export async function openListener(): Promise<Listener> {
 
   return {
     next() {
-      const wav = ready.shift()
-      if (wav) return Promise.resolve(wav)
+      const said = ready.shift()
+      if (said) return Promise.resolve(said)
       if (closed) return Promise.resolve(null)
       return new Promise((resolve) => {
         waiting = resolve
@@ -110,6 +128,7 @@ export async function openListener(): Promise<Listener> {
     pause() {
       paused = true
       speaking = false
+      early = null
       utterance = []
       ready.length = 0
     },
@@ -129,6 +148,80 @@ export async function openListener(): Promise<Listener> {
     },
     level: () => Math.min(1, current * 12),
     context,
+  }
+}
+
+export type LiveSound = {
+  /** Resolves true when all of it has been heard (or stopped), false when no sound came. */
+  done: Promise<boolean>
+  stop: () => void
+}
+
+const LEAD_S = 0.15 // sound collected before starting, so a late piece leaves no gap
+const STALL_MS = 8000
+
+/** Play 16-bit mono PCM while it is still arriving. */
+export function playLive(context: AudioContext, body: ReadableStream<Uint8Array>, rate: number): LiveSound {
+  const reader = body.getReader()
+  const playing = new Set<AudioBufferSourceNode>()
+  let stopped = false
+  let wake: () => void = () => undefined
+  const stoppedEarly = new Promise<void>((resolve) => (wake = resolve))
+
+  const run = async (): Promise<boolean> => {
+    let rest = new Uint8Array(0)
+    let next = 0 // when the last scheduled piece ends, on the context's clock
+    const schedule = () => {
+      const samples = rest.length >> 1
+      if (!samples) return
+      const buffer = context.createBuffer(1, samples, rate)
+      const channel = buffer.getChannelData(0)
+      const view = new DataView(rest.buffer, rest.byteOffset, samples * 2)
+      for (let i = 0; i < samples; i += 1) channel[i] = view.getInt16(i * 2, true) / 32768
+      rest = rest.slice(samples * 2)
+      const source = context.createBufferSource()
+      source.buffer = buffer
+      source.connect(context.destination)
+      source.onended = () => playing.delete(source)
+      playing.add(source)
+      const at = Math.max(next, context.currentTime + 0.02)
+      source.start(at)
+      next = at + buffer.duration
+    }
+    try {
+      while (!stopped) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const stalled = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('the sound stopped arriving')), STALL_MS)
+        })
+        const { done, value } = await Promise.race([reader.read(), stalled]).finally(() => clearTimeout(timer))
+        if (stopped || done) break
+        const joined = new Uint8Array(rest.length + value.length)
+        joined.set(rest)
+        joined.set(value, rest.length)
+        rest = joined
+        if (rest.length >= LEAD_S * rate * 2) schedule()
+      }
+    } catch (error) {
+      console.warn(`Live reply cut short: ${(error as Error).message}`)
+      void reader.cancel().catch(() => undefined)
+    }
+    if (!stopped) schedule()
+    if (!next) return stopped
+    const left = Math.max(0, next - context.currentTime) * 1000
+    await Promise.race([new Promise((resolve) => setTimeout(resolve, left + 50)), stoppedEarly])
+    return true
+  }
+
+  return {
+    done: run(),
+    stop() {
+      stopped = true
+      void reader.cancel().catch(() => undefined)
+      for (const source of playing) source.stop()
+      playing.clear()
+      wake()
+    },
   }
 }
 

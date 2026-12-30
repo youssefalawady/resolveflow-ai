@@ -3,6 +3,7 @@
 from typing import Any
 
 import anthropic
+import httpx2 as httpx
 
 from resolveflow_api.agents.llm import (
     InvalidModelOutput,
@@ -21,7 +22,13 @@ def make_client(*, timeout_seconds: float = 30.0) -> anthropic.AsyncAnthropic:
 
     The SDK's own retries are off: `StructuredLLM` owns the retry budget, so retries do not stack.
     """
-    return anthropic.AsyncAnthropic(max_retries=0, timeout=timeout_seconds)
+    # On a call the next request comes 5 to 20 s later: keep the connection open for it.
+    limits = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=120)
+    return anthropic.AsyncAnthropic(
+        max_retries=0,
+        timeout=timeout_seconds,
+        http_client=anthropic.DefaultAsyncHttpxClient(limits=limits),
+    )
 
 
 class AnthropicModel:

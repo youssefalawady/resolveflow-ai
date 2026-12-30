@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "resolveflow-asr"
 version = "0.1.0"
-description = "Local speech recognition service for ResolveFlow (NVIDIA Nemotron ASR on a GPU)."
+description = "Local speech recognition service for ResolveFlow (NVIDIA Nemotron or Jais-ASR on a GPU)."
 requires-python = ">=3.12"
 # torch is installed separately from the PyTorch CUDA index; see README.md.
 dependencies = [
@@ -18,6 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+jais = ["accelerate", "librosa", "scipy", "transformers==5.16.1"]
 dev = ["pytest==9.2.0", "ruff==0.17.6"]
 
 [tool.setuptools.packages.find]

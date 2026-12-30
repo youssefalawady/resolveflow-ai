@@ -7,13 +7,15 @@ import {
   hear,
   sayToStaff,
   speak,
+  speakLive,
   startCall,
   type DialogReply,
   type DialogState,
+  type Heard,
   type Voice,
 } from './api'
 import { t, type Text } from './language'
-import { openListener, ring, type Listener } from './call'
+import { openListener, playLive, ring, type Listener } from './call'
 import { record, type Recording } from './recorder'
 
 type Line = { who: 'customer' | 'agent' | 'staff' | 'error' | 'activity'; text: string }
@@ -74,7 +76,7 @@ export function Conversation() {
   // On a call everything is spoken one after another, whoever it comes from.
   const speech = useRef<Promise<void>>(Promise.resolve())
   const stateNow = useRef<DialogState | null>(null)
-  const listener = useRef<Listener | null>(null)
+  const listener = useRef<Listener<Heard> | null>(null)
   const inCall = useRef(false)
   // Each call gets a number; a loop left over from an earlier call stops as soon as it wakes.
   const callId = useRef(0)
@@ -207,11 +209,36 @@ export function Conversation() {
     })
   }
 
+  /** Play a reply while it is still being made; false when it has to be fetched whole instead. */
+  async function playWhileMade(context: AudioContext, text: string, language: 'ar' | 'en'): Promise<boolean> {
+    try {
+      const [sound] = await Promise.all([
+        within(15_000, 'Starting the reply', speakLive(text, language)),
+        context.state === 'running' ? undefined : within(3000, 'Starting the speaker', context.resume()),
+      ])
+      if (!sound) return false
+      if (!inCall.current) {
+        void sound.body.cancel()
+        return true
+      }
+      const live = playLive(context, sound.body, sound.rate)
+      stopSound.current = live.stop
+      const heard = await live.done
+      if (stopSound.current === live.stop) stopSound.current = null
+      return heard
+    } catch (error) {
+      console.warn(`Live reply not played: ${(error as Error).message}`)
+      return false
+    }
+  }
+
   /** Speak a reply; resolves when it has been heard (or could not be played). */
   async function play(text: string) {
     silence()
     if (!voiceOn && !inCall.current) return
     const language = /[؀-ۿ]/.test(text) ? 'ar' : 'en'
+    const context = inCall.current ? (listener.current?.context ?? null) : null
+    if (context && (await playWhileMade(context, text, language))) return
     const spoken = await speak(text, language).catch((error: Error) => {
       troubleWithSound(`TTS: ${error.message}`)
       return null
@@ -220,7 +247,6 @@ export function Conversation() {
       troubleWithSound('TTS returned no audio')
       return
     }
-    const context = inCall.current ? (listener.current?.context ?? null) : null
     if (context) {
       try {
         await playThrough(context, spoken.audio)
@@ -343,9 +369,9 @@ export function Conversation() {
   async function startTheCall() {
     if (inCall.current) return
     silence()
-    let opened: Listener
+    let opened: Listener<Heard>
     try {
-      opened = await openListener()
+      opened = await openListener(hear)
     } catch {
       setLines((all) => [...all, { who: 'error', text: t('The microphone is not available in this browser.', 'المايك مش متاح في المتصفح ده.') }])
       return
@@ -374,12 +400,12 @@ export function Conversation() {
         if (!live()) break
         setCall('listening')
         opened.resume()
-        const wav = await opened.next()
-        if (!wav || !live()) break
+        const said = await opened.next()
+        if (!said || !live()) break
         opened.pause()
         setCall('thinking')
         setBusy(t('Listening...', 'بيسمع...'))
-        const heard = await hear(wav).catch(() => null)
+        const heard = await said.heard.catch(() => null)
         if (!live()) break
         if (!heard || !heard.text.trim()) {
           setBusy(null)
