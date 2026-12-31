@@ -352,3 +352,30 @@ def test_endings_are_spoken_to_a_man_or_a_woman() -> None:
     assert marked(text, "male") == "حق\u064eك علينا، معاك في البنك. اللي عند\u064eك؟"
     assert marked(text, "female") == "حق\u0650ك علينا، معاك في البنك. اللي عند\u0650ك؟"
     assert marked(text, None) == text
+
+
+async def test_waking_the_service_sends_a_moment_of_sound_and_never_fails() -> None:
+    sent: list[bytes] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request.content)
+        return httpx.Response(503)
+
+    await AsrClient("http://asr.test", transport=httpx.MockTransport(handle)).wake()
+    assert len(sent) == 1 and sent[0].startswith(b"RIFF")
+
+
+async def test_starting_a_call_wakes_speech_recognition(
+    harness: Harness,  # noqa: F811
+) -> None:
+    woken: list[bool] = []
+
+    class Sleepy:
+        async def wake(self) -> None:
+            woken.append(True)
+            raise RuntimeError("still asleep")  # the call goes on without it
+
+    app.dependency_overrides[asr_client] = lambda: Sleepy()
+    async with client() as http:
+        started = await http.post("/calls/start")
+    assert started.status_code == 200 and woken == [True]

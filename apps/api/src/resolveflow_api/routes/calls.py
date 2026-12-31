@@ -6,6 +6,10 @@ that every turn runs as the order's customer, through the same conversation and 
 POST /complaints/conversation. Speech goes through /complaints/speech and /complaints/speak.
 """
 
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -24,6 +28,7 @@ from resolveflow_api.domain.complaint_store import ComplaintNotFound, ComplaintS
 from resolveflow_api.models import Case, Customer
 from resolveflow_api.routes.complaints import (
     Agents,
+    Asr,
     Clock,
     DialogTurn,
     LiveTts,
@@ -36,6 +41,8 @@ STAY = {
     "ar": " لو تحب، خليك معايا على الخط، وأول ما موظف يستلم هيكلمك هنا.",
     "en": " You can stay on the line, and a person will talk to you here once they pick it up.",
 }
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/calls", tags=["calls"])
 
@@ -63,6 +70,13 @@ def call_key() -> bytes:
     return caller.signing_key(configured.get_secret_value() if configured else None)
 
 
+async def get_ready(jobs: list[Callable[[], Awaitable[None]]]) -> None:
+    results = await asyncio.gather(*(job() for job in jobs), return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            logger.warning("Getting ready for a call failed: %s", type(result).__name__)
+
+
 @router.post("/start")
 async def start_call(
     session: Session,
@@ -70,16 +84,22 @@ async def start_call(
     background: BackgroundTasks,
     agents: Agents,
     tts: LiveTts,
+    asr: Asr,
     language: HandoffLanguage = "ar",
 ) -> DialogReply:
     """Answer a call: greet the caller and ask who they are.
 
     The language is only for this greeting; after it the assistant follows the caller's own.
     """
+    # While the greeting plays, everything the first answer needs gets ready, at the same time.
+    ready: list[Callable[[], Awaitable[None]]] = []
     if agents is not None and get_settings().agents_provider != "off":
-        background.add_task(Dialog.warm_up, agents.llm)
+        ready.append(partial(Dialog.warm_up, agents.llm))
     if tts is not None:
-        background.add_task(tts.connect)
+        ready.append(tts.connect)
+    if asr is not None:
+        ready.append(asr.wake)
+    background.add_task(get_ready, ready)
     reply = DialogReply(
         state=DialogState(stage="identify"),
         say=caller.TEXT[language]["greeting"],
