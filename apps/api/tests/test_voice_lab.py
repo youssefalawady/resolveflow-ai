@@ -48,7 +48,9 @@ def test_provider_status_never_exposes_secrets(client: TestClient) -> None:
 
 @pytest.mark.parametrize("path", ["/voice-lab/tokens/azure", "/voice-lab/tokens/elevenlabs"])
 def test_token_endpoint_requires_local_configuration(client: TestClient, path: str) -> None:
-    override_settings(Settings())
+    override_settings(
+        Settings(azure_speech_key=None, azure_speech_region=None, elevenlabs_api_key=None)
+    )
 
     response = client.post(path)
 

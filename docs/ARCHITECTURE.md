@@ -1,5 +1,23 @@
 # Architecture
 
+### Dialog recovery and correction boundaries (31 December 2026)
+
+Persist customer claims separately from checked order fields and immutable case facts.
+Normalize numeric scripts and classify each mention by nearby labels, units and
+negation. An unresolved alternative clears the draft and blocks confirmation until
+clarified. A new reference must match an owned order. An opened case keeps its
+original target. Product and issue recall describes what the customer said.
+
+Direct recall uses the scoped snapshot. Other eligible follow-up turns read orders
+and lines in batches, release the transaction for inference, then lock the snapshot
+and check its revision before accepting the proposal. Matching retries replay the
+last answer. The transaction and database constraints still protect business effects.
+
+Password accounts require a matching, unexpired session. The unsigned fixture path
+requires explicit configuration and a local demo host in development or tests.
+Host names do not authenticate a caller. Keep this demo off public networks.
+Forgetting a conversation removes its snapshot and leaves the business audit intact.
+
 ## Status
 
 The local stack uses PostgreSQL 17, Alembic, Python 3.12/FastAPI and Node 24/React. The text API persists a deterministic complaint decision before optional background agent review. Free-text intake proposes fields separately. The [evaluation](EVALUATION.md) uses confirmed fixtures and an offline model with the same workflow and business services. Staff can lease escalated cases through the API. React serves the demo store with the assistant at `/`, the staff page at `/staff` and the isolated speech experiment at `/voice-lab`. Staff join a call through text that is spoken to the caller; joining with their own voice remains a design target.
@@ -315,3 +333,74 @@ giving each role all of its allowed read tools before it produces a finding.
 It shares the B2 reconciliation and handoff rules and records the same agent
 events. The harness uses bilingual fixtures in a disposable PostgreSQL database
 and scores the persisted outcome. See [evaluation](EVALUATION.md).
+
+## Conversation memory for the local demo
+
+Text and transcribed voice turns use the same dialog state machine. A new phone call
+starts its own identification flow. PostgreSQL migration 20261230_0004 adds one
+bounded JSON transcript and latest reply per UUID, scoped to channel and demo account.
+The tab stores only the text conversation UUID in sessionStorage. The backend reloads
+the stage, fields, caller details, case and proposal pointers from the locked row.
+The browser's echoed fields do not grant authority. The case workflow rereads ownership,
+policy and proposals. The coordinator uses stored findings. Specialists receive the
+case brief and flags and advisory remedies from previous rounds, never extra tools.
+
+A first text request may supply a fresh random first_id for transport retries.
+Subsequent turns send state.conversation_id and state.revision. Calls additionally
+echo the signed caller value after identification. The server checks it against
+the issued token in the scoped snapshot and rejects invalidated signatures.
+After process key rotation, callers must identify themselves again.
+A row lock serializes writes. The latest identical retry replays the response.
+Different or older stale requests return 409. Dialog operations use savepoints
+inside the transaction saving the reply. Follow-up text intake reads a detached
+snapshot and owned orders, releases its connection before inference and checks
+the revision again under lock. Initial turns, calls and case actions may still hold
+a connection during inference. Measure pool contention before increasing concurrency.
+
+Migration 20261230_0005 adds a hashed, revocable session token for store accounts
+and a pending review marker for cases opened by a conversation. A local maintenance
+task sweeps expired records every minute and claims one recovery attempt for
+pending reviews after ten idle minutes. A deleted chat cannot supply this marker.
+This recovery mechanism does not provide guaranteed background job delivery.
+
+Reported names, order references, problem details and requests are claims.
+Only a reference matched against the customer's order list populates verified_order.
+The customer must confirm the read-back before confirmed_order is set. A correction
+reopens intake before submission and cannot retarget an existing case. A deterministic
+template acknowledges reported references without using model output as proof.
+With hosted agents off, text intake can record and recall claims only. It cannot
+investigate, confirm orders, initiate calls or execute remedies.
+
+| Compose variable | Default | Valid range |
+| --- | ---: | ---: |
+| CONVERSATION_HOURS | 24 | 1–168 |
+| CONVERSATION_MESSAGES | 128 | 32–256 |
+| CONVERSATION_CONTEXT | 20 | 8–32 |
+| CONVERSATION_CHARS | 6000 | 2000–12000 |
+
+Successful turns renew the idle deadline. Expired rows cannot be read. The scheduled sweep
+and new calls each remove up to 50 expired conversation rows per batch. Context selection keeps whole messages in chronological
+order, favoring recent turns, opening lines and verbatim name, order, remedy and
+problem references in English and Arabic. No generated summary replaces facts.
+Intake also keeps up to ten customer statements with a 4000-character case description
+budget. The character limit bounds history only. Orders, structured fields, instructions,
+tools and output require separate model capacity. No Redis or process cache is needed.
+
+POST /complaints/conversation/resume and /forget take a conversation_id in the JSON
+body and the same X-Demo-Customer-Ref header. A new text chat requests deletion.
+Resetting a chat leaves business records, case events and staff messages intact.
+Signing out drops the tab pointer. Active calls require their original client state
+and cannot be resumed by UUID alone. Session IDs and caller tokens are confidential.
+For password-backed WEB accounts the header must match a valid HttpOnly
+SameSite session cookie. Legacy unregistered demo identities remain self-asserted.
+The demo routes are disabled outside development and test. Use fictional data
+only. Public deployment needs stronger identity enforcement, protection for stored
+transcripts and an approved retention policy. Audio is not stored by conversation memory.
+
+### Local restart check
+
+From the repository root in PowerShell with Compose running, execute
+`./scripts/check-conversation.ps1 -RestartApi`. The check uses a synthetic customer,
+scripted model and the real development database. It restarts only the API, checks
+recovery over the Vite proxy and deletes its synthetic chat. Omit -RestartApi for
+a check without interruption.

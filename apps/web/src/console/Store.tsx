@@ -103,7 +103,13 @@ export function Store() {
         .then((list) => alive && setOrders(list))
         .catch((error: Error) => {
           // The shop's data was reset: the saved account no longer exists.
-          if (!alive || error.message !== 'Customer not found.') return
+          if (!alive || !['Customer not found.', 'Sign in again.'].includes(error.message)) return
+          if (error.message === 'Sign in again.') {
+            saveProfile(null)
+            setProfile(null)
+            setNote({ good: false, text: t('Please sign in again.', 'سجل دخولك مرة أخرى.') })
+            return
+          }
           saveProfile(null)
           setProfile(null)
           setNote({ good: false, text: t('This account no longer exists. Create a new one.', 'الحساب ده ما بقاش موجود. اعمل حساب جديد.') })
@@ -130,6 +136,7 @@ export function Store() {
   }
 
   function leave() {
+    void fetch('/api/demo/logout', { method: 'POST' }).catch(() => console.warn('Logout failed'))
     saveProfile(null)
     setProfile(null)
     setOrders([])

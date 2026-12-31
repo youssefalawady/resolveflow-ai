@@ -1,6 +1,53 @@
 # Project Status
 
-Last updated: **30 December 2026**
+Last updated: **31 December 2026**
+
+## Conversation memory submission checkpoint
+
+- [Submission review](../FINAL_PROJECT_REVIEW.md) and [v3 evidence](reviews/conversation-memory-review-v3.md)
+  supersede prior memory figures. Contextual corrections, ambiguity handling,
+  complaint recall, account checks and batched order reads are in the working tree.
+- 12/12 offline scenarios, 8/8 extra HTTP answers, 358 API, 34 web and 16 speech
+  tests passed. Lint, format, API and web type checks and frontend build passed.
+  Three healthy containers, database ready at 20261230_0005 without drift.
+  Chat and case recovery passed after API restart.
+- Paired 273-turn P95 rose from 644.61 to 981.66 ms with durable memory.
+  No load errors. Public exposure remains out of scope. Hosted inference and
+  acoustic performance are unverified because the key and live microphone are unavailable.
+- **Next checkpoint** Run one supervised credentialed multilingual voice validation
+  with cold and warm timings, corrections, interruption and staff handoff.
+
+## Conversation memory v2 (30 December, fix/conversation-memory)
+
+- [Follow-up review](reviews/conversation-memory-review-v2.md) supersedes the earlier
+  memory measurements. Separated claims from matched orders, added safe local recall,
+  account sessions, scheduled cleanup, limited review recovery and transcript restoration.
+- All 12 offline scenarios passed. Ten live Vite-proxy checks passed, including corrected
+  references and 100 turns. API and PostgreSQL restarts preserved synthetic data.
+  Migration 20261230_0005 is at head with no drift. All three containers are healthy.
+- Backend tests passed twice (318 each), frontend tests passed (34), Ruff, mypy,
+  ESLint, TypeScript and web build passed. Final load sweep had no errors in 273 turns.
+  Pooled P95 increased to 1310.86 ms. Unregistered identities remain demo-only.
+- Next checkpoint is a credentialed English, Egyptian Arabic and mixed-language
+  provider validation. Blocked on missing Anthropic credentials. Hosted agents remain off.
+
+## Conversation memory (30 December, fix/conversation-memory)
+
+- Added PostgreSQL dialog snapshots, scoped UUIDs, row locking, revision retries,
+  expiry, explicit deletion and text-tab recovery. Replaced the client-only 12-line
+  window with bounded verbatim selection and structured fields. See
+  [architecture and restart check](ARCHITECTURE.md#conversation-memory-for-the-local-demo).
+- Checked on Docker PostgreSQL 17. Migration 20261230_0004 at head, no drift.
+  Ruff lint and format passed, mypy passed on 71 files, 307 backend tests passed
+  with one dependency deprecation warning. Web lint, typecheck, 33 tests and build passed.
+  Two voice tests initially inherited configured credentials and returned 200.
+  The missing-configuration test now explicitly clears credentials. The full rerun
+  disabled hosted credentials. No provider tokens were printed.
+- Rebuilt web and API. The offline scripted model exercised both turns using the
+  real application routes and development database. Verified HTTP replay through Vite
+  after API restart, deletion, and healthy API, PostgreSQL and web services.
+- Hosted dialog and microphone quality remain unmeasured. Agents remain off locally.
+  Next checkpoint is a consented bilingual end-to-end call with a configured provider.
 
 ## Male and female word forms (30 December)
 

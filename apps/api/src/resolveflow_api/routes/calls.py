@@ -11,10 +11,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from resolveflow_api import conversation_memory as memory
 from resolveflow_api.agents import caller
 from resolveflow_api.agents.dialog import DialogReply, DialogState
 from resolveflow_api.config import get_settings
-from resolveflow_api.domain.case_state import CaseState
 from resolveflow_api.routes.complaints import (
     Agents,
     Clock,
@@ -40,13 +40,18 @@ def call_key() -> bytes:
 
 
 @router.post("/start")
-async def start_call(session: Session, language: Literal["ar", "en"] = "ar") -> DialogReply:
+async def start_call(
+    session: Session, now: Clock, language: Literal["ar", "en"] = "ar"
+) -> DialogReply:
     """Answer a call: greet the caller and ask who they are.
 
     The language is only for this greeting; after it the assistant follows the caller's own.
     """
-    del session  # calls exist only where the complaint routes do (development and test)
-    return DialogReply(state=DialogState(stage="identify"), say=caller.TEXT[language]["greeting"])
+    reply = DialogReply(state=DialogState(stage="identify"), say=caller.TEXT[language]["greeting"])
+    async with session.begin():
+        await memory.expire(session, now)
+        await memory.create(session, "call:", now, reply)
+    return reply
 
 
 @router.post("/turn")
@@ -64,13 +69,6 @@ async def call_turn(
 
     A call from the store page sends the account it was made from; a phone call has none.
     """
-    key = call_key()
-    if body.state.stage == "identify":
-        return await dialog_turn(body, background, session, now, agents, "", key, account)
-    customer_ref = caller.verify(body.state.caller, key)
-    if customer_ref is None:
-        raise HTTPException(status_code=403, detail="This call has not identified a customer.")
-    reply = await dialog_turn(body, background, session, now, agents, customer_ref, key)
-    if reply.case is not None and reply.case.state == CaseState.ESCALATED:
-        reply.say += STAY[reply.state.language or "ar"]
-    return reply
+    if body.state.conversation_id is None:
+        raise HTTPException(403, "Start a call first.")
+    return await dialog_turn(body, background, session, now, agents, "", call_key(), account, STAY)

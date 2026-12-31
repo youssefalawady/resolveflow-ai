@@ -83,6 +83,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   localStorage.clear()
+  sessionStorage.clear()
   window.history.pushState(null, '', '/')
 })
 
@@ -109,6 +110,52 @@ function openHelp() {
 }
 
 describe('Store', () => {
+  it('keeps restored messages and the pointer when reset fails', async () => {
+    serve((url) => {
+      if (url.endsWith('/resume')) return json({
+        state: { ...DIALOG, stage: 'intake', conversation_id: 'saved-id', revision: 22 },
+        transcript: ['customer: older message', 'agent: still here'], trimmed: true,
+      })
+      if (url.endsWith('/forget')) return json({ detail: 'failed' }, 500)
+      return null
+    })
+    render(<App />)
+    enter('Mona', PASSWORD)
+    await screen.findByText('Mona')
+    sessionStorage.setItem('resolveflow.dialog.WEB-ABC', 'saved-id')
+    cleanup()
+    render(<App />)
+    await screen.findByText('Mona')
+    openHelp()
+    expect(await screen.findByText('older message')).toBeVisible()
+    expect(screen.getByText(/بعض الرسائل/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'جديدة' }))
+    expect(await screen.findByText(/تعذر حذف/)).toBeVisible()
+    expect(sessionStorage.getItem('resolveflow.dialog.WEB-ABC')).toBe('saved-id')
+    expect(screen.getByText('older message')).toBeVisible()
+  })
+
+  it('restores a tab using only its conversation pointer', async () => {
+    serve((url, init) => {
+      if (url === '/api/complaints/conversation/resume') {
+        expect(JSON.parse(String(init?.body)).conversation_id).toBe('saved-id')
+        return json({ state: { ...DIALOG, stage: 'intake', conversation_id: 'saved-id',
+          revision: 1, history: ['customer: Mona ORD-12345', 'agent: تمام'] }, say: 'تمام' })
+      }
+      return null
+    })
+    render(<App />)
+    enter('Mona', PASSWORD)
+    await screen.findByText('Mona')
+    sessionStorage.setItem('resolveflow.dialog.WEB-ABC', 'saved-id')
+    cleanup()
+    render(<App />)
+    await screen.findByText('Mona')
+    openHelp()
+    expect(await screen.findByText('Mona ORD-12345')).toBeVisible()
+    expect(screen.getByText('تمام')).toBeVisible()
+  })
+
   it('takes an order, then a complaint in the assistant panel, as that customer', async () => {
     const calls: string[] = []
     serve((url, init) => {

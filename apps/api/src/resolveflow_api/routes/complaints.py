@@ -1,5 +1,7 @@
 """Demo text complaint endpoints."""
 
+import hashlib
+import hmac
 import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -18,13 +20,16 @@ from fastapi import (
     Response,
 )
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from resolveflow_api.agents import events
+from resolveflow_api import conversation_memory as memory
+from resolveflow_api.agents import caller, events
 from resolveflow_api.agents.caller import PROCESS_KEY
+from resolveflow_api.agents.claims import is_recall
 from resolveflow_api.agents.contracts import AgentRole, Finding
 from resolveflow_api.agents.dialog import Dialog, DialogReply, DialogState
-from resolveflow_api.agents.intake import IntakeProposal, propose_intake
+from resolveflow_api.agents.intake import IntakeProposal, customer_orders, propose_intake
 from resolveflow_api.agents.llm import ModelError
 from resolveflow_api.agents.loop import AgentTrace
 from resolveflow_api.config import get_settings
@@ -38,6 +43,7 @@ from resolveflow_api.domain.complaint_contracts import (
 )
 from resolveflow_api.domain.complaint_store import ComplaintInputError, ComplaintNotFound
 from resolveflow_api.domain.complaints import ComplaintWorkflow
+from resolveflow_api.models import Conversation, Customer, CustomerAccount
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript, Voice
 from resolveflow_api.voice.tts import (
     ElevenLabsTts,
@@ -145,6 +151,12 @@ async def review_in_background(workflow: AgentWorkflow, case_id: UUID) -> None:
     """Run after the response is sent. A failure leaves the case as A3 decided it."""
     try:
         await workflow.review(case_id)
+        async with workflow.sessions.begin() as session:
+            await session.execute(
+                update(Conversation)
+                .where(Conversation.pending_review == case_id)
+                .values(pending_review=None)
+            )
     except Exception as error:  # noqa: BLE001 - the customer response was already sent
         logger.error("Agent review failed for case %s: %s", case_id, type(error).__name__)
 
@@ -341,6 +353,7 @@ async def propose_complaint_from_speech(
 class DialogTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    first_id: UUID | None = None
     state: DialogState = DialogState()
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     # Other readings of the same audio, from POST /complaints/speech. Customer data, like text.
@@ -378,23 +391,168 @@ async def dialog_turn(
     customer_ref: str,
     signing_key: bytes = PROCESS_KEY,
     account: str | None = None,
+    stay: dict[str, str] | None = None,
 ) -> DialogReply:
     """One turn for a known customer, or for an unidentified caller (customer_ref "")."""
-    if agents is None:
+    if agents is None and stay is not None:
         raise HTTPException(status_code=503, detail="Agents are switched off.")
-    alternatives = body.alternatives if body.alternatives else None
-    dialog = Dialog(session, now, agents.llm, customer_ref, signing_key, account)
+    scope = "call:" + (account or "") if stay is not None else "text:" + customer_ref
+    digest = hashlib.sha256(
+        body.model_dump_json(exclude={"state", "first_id"}).encode()
+        + (body.state.caller or "").encode()
+    ).hexdigest()
+    prepared: DialogReply | None = None
     try:
-        reply = await dialog.turn(body.state, body.text, alternatives, body.voice)
+        # A follow-up intake proposal cannot open a case. Read its inputs and release
+        # the connection before inference, then compare the revision under lock.
+        if agents and stay is None and body.state.conversation_id and not is_recall(body.text):
+            preview = Dialog(session, now, agents.llm, customer_ref)
+            async with session.begin():
+                snapshot = await session.scalar(
+                    select(Conversation).where(
+                        Conversation.id == body.state.conversation_id,
+                        Conversation.scope == scope,
+                        Conversation.revision == body.state.revision,
+                        Conversation.expires > now,
+                    )
+                )
+                if snapshot:
+                    prior = memory.restore(snapshot)
+                    session.expunge(snapshot)
+                    if prior.stage == "intake" and not prior.case_id:
+                        preview.known_orders = await customer_orders(session, customer_ref)
+            if preview.known_orders is not None:
+                prepared = await preview.turn(
+                    prior, body.text, body.alternatives or None, body.voice
+                )
+        async with session.begin():
+            cid = body.state.conversation_id
+            if cid is None:
+                if stay is not None or body.state != DialogState():
+                    raise HTTPException(403, "Start a new conversation.")
+                cid = await memory.create(
+                    session, scope, now, DialogReply(state=DialogState(), say=""), body.first_id
+                )
+            row = await memory.lock(session, cid, scope, now)
+            if row is None and stay is not None and account:
+                unbound = await memory.lock(session, cid, "call:", now)
+                if unbound and unbound.revision == 0:
+                    row = unbound
+                    row.scope = scope
+            if row is None:
+                raise HTTPException(404, "Conversation unavailable.")
+            if row.revision != body.state.revision:
+                if row.revision == body.state.revision + 1 and row.digest == digest:
+                    cached = memory.replay(row)
+                    if (
+                        stay
+                        and cached.state.caller
+                        and not caller.verify(cached.state.caller, signing_key)
+                    ):
+                        raise HTTPException(403, "Please identify yourself again.")
+                    return cached
+                raise HTTPException(409, "Conversation has advanced.")
+            state = prior if prepared is not None else memory.restore(row)
+            if stay is not None and state.caller:
+                if not hmac.compare_digest(
+                    (body.state.caller or "").encode(), state.caller.encode()
+                ):
+                    raise HTTPException(403, "Invalid caller.")
+                # Rotated or revoked signing keys require a new identification.
+                verified = caller.verify(state.caller, signing_key)
+                if verified is None:
+                    raise HTTPException(403, "Please identify yourself again.")
+                customer_ref = verified
+            if prepared is not None:
+                reply = prepared
+            elif agents is None:
+                if state.stage != "intake" or state.case_id:
+                    raise HTTPException(503, "Agents are switched off.")
+                # Local claim capture only. No business lookup, approval or action.
+                if state.claims.observe(body.text):
+                    state.verified_order = None
+                    state.fields = None
+                ar = any("ء" <= ch <= "ي" for ch in body.text)
+                say = state.claims.acknowledge(body.text, state.verified_order)
+                if not is_recall(body.text) and not state.claims.needs_reference:
+                    say = (
+                        "سجلت كلامك. المساعد الآلي غير متاح حالياً."
+                        if ar
+                        else "I saved your message. Automated investigation is offline."
+                    )
+                reply = DialogReply(state=state, say=say)
+            else:
+                dialog = Dialog(session, now, agents.llm, customer_ref, signing_key, account)
+                reply = await dialog.turn(state, body.text, body.alternatives or None, body.voice)
+                if (
+                    stay
+                    and dialog.customer_ref
+                    and session.info.get("authenticated") != dialog.customer_ref
+                ):
+                    registered = await session.scalar(
+                        select(CustomerAccount.customer_id)
+                        .join(Customer)
+                        .where(Customer.external_ref == dialog.customer_ref)
+                    )
+                    if registered:
+                        raise HTTPException(401, "Sign in to the store before calling.")
+            if stay and reply.case and reply.case.state == CaseState.ESCALATED:
+                reply.say += stay[reply.state.language or "ar"]
+            memory.save(row, reply, body.text, digest, now)
+            if not state.case_id and reply.case and not reply.case.duplicate:
+                row.pending_review = reply.case.case_id
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
         raise complaint_error(error) from error
     except ModelError as error:
         logger.warning("Conversation model call failed: %s: %s", type(error).__name__, error)
         raise HTTPException(status_code=502, detail="The assistant could not read this.") from error
-    opened = body.state.case_id is None and reply.case is not None and not reply.case.duplicate
-    if opened and reply.case is not None:
+    opened = state.case_id is None and reply.case is not None and not reply.case.duplicate
+    if opened and reply.case is not None and agents:
         background.add_task(review_in_background, agents, reply.case.case_id)
     return reply
+
+
+class ConversationKey(BaseModel):
+    conversation_id: UUID
+    call: bool = False
+    transcript: bool = False
+
+
+@router.post("/conversation/resume")
+async def resume(
+    body: ConversationKey,
+    session: Session,
+    now: Clock,
+    account: Annotated[str | None, Header(alias="X-Demo-Customer-Ref")] = None,
+) -> DialogReply:
+    scope = ("call:" if body.call else "text:") + (account or "")
+    async with session.begin():
+        row = await memory.lock(session, body.conversation_id, scope, now)
+        if not row or (body.call and row.revision):
+            raise HTTPException(404, "Conversation unavailable.")
+        reply = memory.replay(row)
+        if body.transcript:
+            reply.transcript = row.messages
+            reply.trimmed = row.revision * 2 > len(row.messages)
+        if reply.case and not body.call:
+            current = await ComplaintWorkflow(session, now).get(reply.case.case_id, account or "")
+            if current.state_version != reply.case.state_version:
+                reply.case = current
+        return reply
+
+
+@router.post("/conversation/forget", status_code=204)
+async def forget(
+    body: ConversationKey,
+    session: Session,
+    now: Clock,
+    account: Annotated[str | None, Header(alias="X-Demo-Customer-Ref")] = None,
+) -> None:
+    scope = ("call:" if body.call else "text:") + (account or "")
+    async with session.begin():
+        row = await memory.lock(session, body.conversation_id, scope, now)
+        if row:
+            await session.delete(row)
 
 
 @router.post("/speech")

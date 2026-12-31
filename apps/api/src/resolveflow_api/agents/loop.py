@@ -91,12 +91,24 @@ async def run_agent(
     llm: StructuredLLM,
     *,
     max_steps: int = DEFAULT_MAX_STEPS,
+    prior: tuple[Finding, ...] = (),
 ) -> AgentRun:
     if max_steps < 1:
         raise ValueError("max_steps must be at least 1.")
     started = time.perf_counter()
     tools = await bind_case_tools(session, case_id, spec.role)
     brief = await case_brief(session, case_id)
+    if prior:
+        # Cross-department handoffs carry flags only, never another role's raw observations.
+        brief["prior_findings"] = [
+            {
+                "role": f.role.value,
+                "conflict": bool(f.draft.conflicts),
+                "missing_evidence": bool(f.draft.missing_evidence),
+                "recommendation": f.draft.recommended_remedy,
+            }
+            for f in prior
+        ]
     available = [tool.value for tool in tools.available]
     observations: list[dict[str, JsonValue]] = []
     records: list[ToolCallRecord] = []

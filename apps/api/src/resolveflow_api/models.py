@@ -462,3 +462,28 @@ class CaseEvent(Base):
     causation_id: Mapped[str | None] = mapped_column(String(80))
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     occurred_at: Mapped[datetime] = _created_at()
+
+
+class Conversation(Base):
+    """Private, bounded working memory. The case ledger remains independent."""
+
+    __tablename__ = "conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(50))
+    pending_review: Mapped[uuid.UUID | None] = mapped_column(UUID)
+    revision: Mapped[int] = mapped_column(Integer)
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    messages: Mapped[list[str]] = mapped_column(JSON)
+    reply: Mapped[dict[str, Any]] = mapped_column(JSON)
+    digest: Mapped[str] = mapped_column(String(64))
+
+
+class CustomerSession(Base):
+    __tablename__ = "customer_sessions"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("customer_accounts.customer_id", ondelete="CASCADE")
+    )
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

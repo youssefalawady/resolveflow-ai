@@ -1,5 +1,19 @@
 # ResolveFlow AI
 
+### Local submission demo
+
+Run `docker compose up -d --build --wait` from the repository root. Check
+`docker compose exec api alembic current` for head 20261230_0005 and open
+[the shop](http://localhost:5173) or [API readiness](http://localhost:8000/health/ready).
+Use a registered account and the same browser for session recovery. Ask for your
+name and order number, correct the number, then ask again. A reported number
+still requires an ownership check and explicit confirmation before case creation.
+
+Keep this Compose stack on loopback. It enables unsigned fictional identities for
+demo fixtures. Set `ALLOW_UNSIGNED_DEMO=false` and recreate the API for account-only
+conversation tests. Hosted agents are off by default. See the
+[submission review](FINAL_PROJECT_REVIEW.md) for test commands and voice prerequisites.
+
 ResolveFlow AI is a university project for a bilingual (Arabic/English) voice customer-service system. Departmental agents cooperate to investigate an order complaint, reconcile evidence, propose an eligible remedy, execute authorized actions against simulated business systems, and escalate when automation is unsafe or insufficient.
 
 > **Integration snapshot** — The text engine, agent review, staff API and offline evaluation share one backend. The [voice lab](docs/CHECKPOINT_3_VALIDATION_REPORT.md) remains separate. See [project status](docs/STATUS.md).
