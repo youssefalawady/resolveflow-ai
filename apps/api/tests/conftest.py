@@ -35,6 +35,12 @@ API_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
+def synthetic_demo_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Explicit opt-in for fictional seed identities in API tests."""
+    monkeypatch.setattr(get_settings(), "allow_unsigned_demo", True)
+
+
+@pytest.fixture(autouse=True)
 def complaints_happen_on_the_scenario_date() -> Iterator[None]:
     """The scenarios have fixed dates, so on the real clock their policy windows would run out."""
     app.dependency_overrides[complaint_clock] = lambda: SCENARIO_NOW

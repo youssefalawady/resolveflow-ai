@@ -1,6 +1,7 @@
 """Provider-neutral structured generation with a per-attempt deadline."""
 
 import asyncio
+import json
 import math
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeVar
@@ -68,6 +69,11 @@ class StructuredLLM:
         request = ModelRequest(
             instructions, input_text, output.__name__, output.model_json_schema()
         )
+        # Conservative byte ceiling for untrusted content including tool/schema JSON.
+        # This does not depend on a provider-specific token estimator.
+        encoded = json.dumps([instructions, input_text, request.json_schema], ensure_ascii=False)
+        if len(encoded.encode()) > 64000:
+            raise ModelError("Model input exceeds the local request budget.")
         for attempt in range(self._max_attempts):
             try:
                 async with asyncio.timeout(self._timeout):

@@ -253,9 +253,13 @@ class AgentWorkflow:
                 spec = ESCALATION if role == AgentRole.ESCALATION else INVESTIGATORS[role]
                 if self.strategy == "fixed":
                     return RoleResult(role, await run_fixed_agent(session, case_id, spec, self.llm))
+                saved = await events.load_agent_state(session, case_id)
+                prior = tuple(item.finding for item in saved.findings.values())
                 return RoleResult(
                     role,
-                    await run_agent(session, case_id, spec, self.llm, max_steps=self.max_steps),
+                    await run_agent(
+                        session, case_id, spec, self.llm, max_steps=self.max_steps, prior=prior
+                    ),
                 )
             except (ModelError, AgentStepLimit) as error:
                 return RoleResult(role, None, _code(error))

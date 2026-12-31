@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from resolveflow_api import conversation_memory as memory
 from resolveflow_api.agents import caller
 from resolveflow_api.agents.dialog import Dialog, DialogReply, DialogState
 from resolveflow_api.config import get_settings
@@ -65,6 +66,7 @@ def call_key() -> bytes:
 @router.post("/start")
 async def start_call(
     session: Session,
+    now: Clock,
     background: BackgroundTasks,
     agents: Agents,
     tts: LiveTts,
@@ -78,12 +80,15 @@ async def start_call(
         background.add_task(Dialog.warm_up, agents.llm)
     if tts is not None:
         background.add_task(tts.connect)
-    del session  # calls exist only where the complaint routes do (development and test)
-    return DialogReply(
+    reply = DialogReply(
         state=DialogState(stage="identify"),
         say=caller.TEXT[language]["greeting"],
         handoff_ticket=caller.sign(f"CALL-{uuid4().hex}", call_key() + b":handoff"),
     )
+    async with session.begin():
+        await memory.expire(session, now)
+        await memory.create(session, "call:", now, reply)
+    return reply
 
 
 @router.post("/recognition-handoff")
@@ -153,13 +158,6 @@ async def call_turn(
 
     A call from the store page sends the account it was made from; a phone call has none.
     """
-    key = call_key()
-    if body.state.stage in ("identify", "verify"):
-        return await dialog_turn(body, background, session, now, agents, "", key, account)
-    customer_ref = caller.verify(body.state.caller, key)
-    if customer_ref is None:
-        raise HTTPException(status_code=403, detail="This call has not identified a customer.")
-    reply = await dialog_turn(body, background, session, now, agents, customer_ref, key)
-    if reply.case is not None and reply.case.state == CaseState.ESCALATED:
-        reply.say += caller.addressed(STAY[reply.state.language or "ar"], reply.state.form)
-    return reply
+    if body.state.conversation_id is None:
+        raise HTTPException(403, "Start a call first.")
+    return await dialog_turn(body, background, session, now, agents, "", call_key(), account, STAY)

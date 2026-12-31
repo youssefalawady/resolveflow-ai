@@ -15,7 +15,7 @@ services:
       timeout: 3s
       retries: 20
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -23,6 +23,8 @@ services:
     build:
       context: ./apps/api
     environment:
+      # This Compose stack is published on loopback only.
+      ALLOW_UNSIGNED_DEMO: ${ALLOW_UNSIGNED_DEMO:-true}
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://resolveflow:resolveflow-local-only@db:5432/resolveflow}
       AZURE_SPEECH_KEY: ${AZURE_SPEECH_KEY:-}
@@ -32,9 +34,14 @@ services:
       ELEVENLABS_TTS_MODEL: ${ELEVENLABS_TTS_MODEL:-eleven_v4}
       ASR_URL: ${ASR_URL:-}
       TTS_URL: ${TTS_URL:-}
+      CALL_SIGNING_KEY: ${CALL_SIGNING_KEY:-}
       AGENTS_PROVIDER: ${AGENTS_PROVIDER:-off}
       AGENTS_MODEL: ${AGENTS_MODEL:-claude-sonnet-5-5}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CONVERSATION_HOURS: ${CONVERSATION_HOURS:-24}
+      CONVERSATION_MESSAGES: ${CONVERSATION_MESSAGES:-128}
+      CONVERSATION_CONTEXT: ${CONVERSATION_CONTEXT:-20}
+      CONVERSATION_CHARS: ${CONVERSATION_CHARS:-6000}
       STAFF_TOKEN: ${STAFF_TOKEN:-}
     command:
       - /bin/sh
@@ -54,7 +61,7 @@ services:
       retries: 20
       start_period: 10s
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./apps/api:/app
 
@@ -77,7 +84,7 @@ services:
       retries: 20
       start_period: 10s
     ports:
-      - "${WEB_PORT:-5173}:5173"
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
     volumes:
       - ./apps/web:/app
       - web_node_modules:/app/node_modules

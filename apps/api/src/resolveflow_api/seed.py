@@ -46,6 +46,7 @@ POLICY_VERSION = "resolveflow-demo-draft-v1"
 
 # Every table owned by the application except ``service_metadata`` / ``alembic_version``.
 BUSINESS_TABLES = (
+    "conversations",
     "case_events",
     "action_attempts",
     "actions",

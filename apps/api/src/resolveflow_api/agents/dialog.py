@@ -8,7 +8,7 @@ with checked values, every change goes through ComplaintWorkflow (which re-check
 versions and policy), and money moves only after the customer confirms the exact remedy twice:
 once by choosing it and once by saying yes to its read-back.
 
-The state travels with the client. It grants nothing: the case is loaded again for this customer on
+PostgreSQL owns the state. It grants nothing: the case is loaded again for this customer on
 every turn, proposals are matched against the stored offer, and fields the customer confirms go
 through the same checks as POST /complaints.
 """
@@ -18,6 +18,7 @@ import json
 import logging
 import re
 from collections.abc import Sequence
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import UUID
@@ -27,7 +28,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.agents import caller as callers
-from resolveflow_api.agents.intake import IntakeProposal, ProposedFields, propose_intake
+from resolveflow_api.agents.claims import Claims, clarify, is_recall, reference
+from resolveflow_api.agents.intake import (
+    IntakeProposal,
+    OrderContext,
+    ProposedFields,
+    propose_intake,
+)
 from resolveflow_api.agents.llm import StructuredLLM
 from resolveflow_api.domain.case_state import CaseState
 from resolveflow_api.domain.complaint_contracts import (
@@ -48,22 +55,28 @@ logger = logging.getLogger(__name__)
 Stage = Literal["identify", "verify", "intake", "confirm", "choose", "confirm_choice", "done"]
 Language = Literal["ar", "en"]
 Said = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
-MAX_SAID = 6
-MAX_HISTORY = 12
+MAX_SAID = 10
+MAX_HISTORY = 32
 
 
 class DialogState(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    claims: Claims = Field(default_factory=Claims)
+    verified_order: str | None = None
+    confirmed_order: str | None = None
+    conversation_id: UUID | None = None
+    revision: int = Field(default=0, ge=0)
     stage: Stage = "intake"
     said: Annotated[list[Said], Field(max_length=MAX_SAID)] = []
     fields: ProposedFields | None = None
     language: Language | None = None
     case_id: UUID | None = None
     proposal_id: UUID | None = None
-    # The last lines of the conversation, for the reply writer only. Client-held: it grants
-    # nothing, every decision re-reads the case from the database.
-    history: Annotated[list[Said], Field(max_length=MAX_HISTORY)] = []
+    # Bounded projection rebuilt from storage for every turn.
+    history: Annotated[
+        list[Annotated[str, StringConstraints(max_length=6000)]], Field(max_length=MAX_HISTORY)
+    ] = []
     # How the customer's voice sounds, for Arabic word forms only. It decides nothing else.
     voice: Voice | None = None
     # What the customer said they are ("أنا مدام..."). It outranks the voice.
@@ -81,6 +94,10 @@ class DialogState(BaseModel):
     check: Annotated[str, StringConstraints(max_length=160)] | None = None
 
     @property
+    def on_call(self) -> bool:
+        return self.stage in ("identify", "verify") or self.caller is not None
+
+    @property
     def form(self) -> Voice | None:
         """The word form to use. On a call the voice decides, and never the name: many names are
         given to both, and a wrong guess is heard at once. Until a voice is clear, the common
@@ -93,6 +110,8 @@ class DialogState(BaseModel):
 class DialogReply(BaseModel):
     state: DialogState
     say: str
+    transcript: list[str] | None = Field(default=None, exclude_if=lambda x: x is None)
+    trimmed: bool = Field(default=False, exclude_if=lambda x: not x)
     intake: IntakeProposal | None = None
     case: ComplaintView | None = None
     handoff_ticket: str | None = None
@@ -552,6 +571,20 @@ def his_sorry(text: str) -> str:
     return HER_SELF.sub(r"\1", HER_SORRY.sub("آسف", CORRECTED.sub("", text)))
 
 
+def intake_text(lines: list[str]) -> str:
+    """Fit the case description without cutting an identifier or losing the correction."""
+    chosen: set[int] = set()
+    budget = 4000
+    for i in [len(lines) - 1, 0, *reversed(range(len(lines)))]:
+        if i in chosen:
+            continue
+        cost = len(lines[i]) + int(bool(chosen))
+        if cost <= budget:
+            chosen.add(i)
+            budget -= cost
+    return "\n".join(lines[i] for i in sorted(chosen))
+
+
 class Dialog:
     def __init__(
         self,
@@ -562,6 +595,7 @@ class Dialog:
         signing_key: bytes = callers.PROCESS_KEY,
         account: str | None = None,
     ) -> None:
+        self.known_orders: list[OrderContext] | None = None
         self.session = session
         self.now = now
         self.llm = llm
@@ -598,16 +632,48 @@ class Dialog:
                 "says_they_are": told,
             }
         )
+        if not state.on_call:  # a call checks its order number with the owner questions instead
+            answered = await self.remember(state, text)
+            if answered is not None:
+                return answered
         reply = await self.step(state, text, alternatives)
         reply.say = callers.addressed(reply.say, state.form)
+        # Keep the checked order and confirmation question intact on corrections.
+        if state.claims.superseded and reply.intake:
+            return reply
         # Still finding out who is calling: the writer sees only what the caller said.
         heard = state.stage == "identify" and reply.state.stage in ("identify", "done")
         # The ownership questions keep their fixed words: they are quick and can never hint.
         checking = "verify" in (state.stage, reply.state.stage)
         say = reply.say if checking else await self.write(reply, text, language, heard=heard)
-        history = [*state.history, f"customer: {text}"[:1000], f"agent: {say}"[:1000]]
-        new = reply.state.model_copy(update={"history": history[-MAX_HISTORY:]})
-        return reply.model_copy(update={"state": new, "say": say})
+        return reply.model_copy(update={"say": say})
+
+    async def remember(self, state: DialogState, text: str) -> DialogReply | None:
+        """Note what a chat message claims; a reply when that already settles the turn."""
+        if is_recall(text):
+            view = await self.current(state) if state.case_id else None
+            say = state.claims.acknowledge(text, state.verified_order)
+            return DialogReply(case=view, state=state, say=say)
+        changed = state.claims.observe(text)
+        if changed and state.case_id:
+            state.verified_order = None
+            state.proposal_id = None
+            state.stage = "done"
+            message = (
+                "الطلب الجديد محتاج محادثة جديدة. الشكوى الحالية لم تتغير."
+                if re.search("[ء-ي]", text)
+                else "Start a new chat for a different order. Your existing case is unchanged."
+            )
+            return DialogReply(state=state, say=message)
+        if changed and state.stage in ("confirm", "intake"):
+            state.stage = "intake"
+            state.fields = None
+            state.verified_order = None
+            state.asked_missing = False
+        if state.claims.needs_reference:
+            state.caller_order = None
+            return DialogReply(state=state, say=clarify(text))
+        return None
 
     async def read(
         self,
@@ -630,7 +696,7 @@ class Dialog:
             "customer_text": text,
             "options": options,
             "pending_option": pending_option,
-            "conversation": state.history[-6:],
+            "conversation": state.history,
         }
         try:
             return await self.llm.generate(
@@ -674,7 +740,8 @@ class Dialog:
             "customer_said": text,
             "customer_name": reply.state.caller_name,
             "customer_voice": reply.state.form,
-            "conversation": reply.state.history[-8:] or None,
+            "reported_claims": None if reply.state.on_call else reply.state.claims.model_dump(),
+            "conversation": reply.state.history or None,
             "required_message": reply.say,
             "facts": facts,
         }
@@ -757,7 +824,7 @@ class Dialog:
         """
         language = state.language or "ar"
         lines = callers.TEXT[language]
-        async with self.session.begin():
+        async with self.session.begin_nested():
             products = await callers.product_names(self.session)
         details = await callers.read_details(
             self.llm,
@@ -772,7 +839,7 @@ class Dialog:
                 "language": language,
                 "customer_name": state.caller_name,  # or the name read just now
                 "customer_voice": state.form,
-                "conversation": state.history[-8:] or None,
+                "conversation": state.history or None,
                 "required_messages": {
                     ask: callers.addressed(lines[ask], state.form)
                     for ask in ("ask_name", "ask_problem", "ask_order")
@@ -783,7 +850,8 @@ class Dialog:
             details = details.model_copy(update={"name": None})
         name = details.name or state.caller_name
         number = (
-            callers.order_number(details.order_number)
+            callers.order_number(reference(text))
+            or callers.order_number(details.order_number)
             or callers.order_number(text)
             or state.caller_order
         )
@@ -796,7 +864,7 @@ class Dialog:
         if not name:
             return self.ask("ask_name", details, state, told)
         if details.name and self.account:
-            async with self.session.begin():
+            async with self.session.begin_nested():
                 registered = await callers.customer_name(self.session, self.account)
             if registered and not await callers.same_person(self.llm, name, registered):
                 return self.try_again(
@@ -806,7 +874,7 @@ class Dialog:
         if not number:
             # What is wrong comes first, as a person would ask; then the number to look it up.
             return self.ask("ask_order" if problem else "ask_problem", details, state, told)
-        async with self.session.begin():
+        async with self.session.begin_nested():
             owner = await callers.order_owner(self.session, number)
         if (
             owner is None
@@ -844,7 +912,7 @@ class Dialog:
         if question == "items" and callers.tells_the_problem(text):
             # "I ordered two and one came broken" is also the complaint: intake must see it.
             state = state.model_copy(update={"said": [*state.said, text][-MAX_SAID:]})
-        async with self.session.begin():
+        async with self.session.begin_nested():
             products = await callers.product_names(self.session)
             asked = await callers.questions(self.session, number)
             owner = await callers.order_owner(self.session, number)
@@ -870,7 +938,7 @@ class Dialog:
             answer = await reading
         if answer is None:  # our failure, not a wrong answer
             return DialogReply(state=state, say=lines[f"ask_{question}"])
-        async with self.session.begin():
+        async with self.session.begin_nested():
             right = await callers.answer_is_right(self.session, number, question, answer)
             # What this answer already settles is not asked again.
             left = asked[asked.index(question) + 1 :] if question in asked else asked
@@ -905,16 +973,25 @@ class Dialog:
         language = state.language or "en"
         said = [*state.said, text]
         if len(said) > MAX_SAID:
-            said = said[-MAX_SAID:]
-        async with self.session.begin():
+            said = [*said[:2], *said[-(MAX_SAID - 2) :]]
+        async with self.session.begin_nested() if self.known_orders is None else nullcontext():
             proposal = await propose_intake(
                 self.session,
                 self.customer_ref,
-                "\n".join(said),
+                intake_text(said),
                 self.llm,
                 speech_alternatives=alternatives,
                 # Only the kind of problem was asked again: the rest stands.
                 known=state.fields if state.asked_missing else None,
+                known_orders=self.known_orders,
+                memory={
+                    "claims": None if state.on_call else state.claims.model_dump(),
+                    "conversation": state.history,
+                    "previous_fields": state.fields.model_dump() if state.fields else None,
+                    "caller_problem": state.caller_problem,
+                    "caller_order": state.caller_order,
+                    "caller_name": state.caller_name,
+                },
             )
         if proposal.ready and proposal.read_back:
             stage: Stage = "confirm"
@@ -922,7 +999,14 @@ class Dialog:
         else:
             stage = "intake"
             say = proposal.questions[0] if proposal.questions else TEXT[language]["what_wrong"]
-        new = state.model_copy(update={"stage": stage, "said": said, "fields": proposal.fields})
+        new = state.model_copy(
+            update={
+                "stage": stage,
+                "said": said,
+                "fields": proposal.fields,
+                "verified_order": proposal.fields.order_number,
+            }
+        )
         return DialogReply(state=new, say=say, intake=proposal)
 
     async def confirm(
@@ -946,7 +1030,7 @@ class Dialog:
         """A missing-item complaint about pieces that the store recorded as delivered."""
         if fields.issue_type != "missing_item" or fields.human_requested:
             return False
-        async with self.session.begin():
+        async with self.session.begin_nested():
             line = await self.session.scalar(
                 select(OrderLine)
                 .join(Order, Order.id == OrderLine.order_id)
@@ -965,7 +1049,7 @@ class Dialog:
         """When the records say it was delivered, for a complaint that it never arrived."""
         if fields.issue_type not in ("undelivered", "missing_item"):
             return None  # another conflict: the general sentence fits
-        async with self.session.begin():
+        async with self.session.begin_nested():
             return await self.session.scalar(
                 select(Delivery.delivered_at)
                 .join(Order, Order.id == Delivery.order_id)
@@ -987,12 +1071,12 @@ class Dialog:
                 "issue_type": fields.issue_type,
                 "line_number": fields.line_number,
                 "quantity": fields.quantity,
-                "text": "\n".join(state.said)[:4000],
+                "text": intake_text(state.said),
                 "language": fields.language,
                 "human_requested": fields.human_requested,
             }
         )
-        async with self.session.begin():
+        async with self.session.begin_nested():
             view = await self.workflow().submit(self.customer_ref, intake)
         language = state.language or fields.language
         say, stage = say_case(view, language)
@@ -1006,16 +1090,18 @@ class Dialog:
             say = (
                 "الشكوى دي متسجّلة قبل كده. " if language == "ar" else "This was reported before. "
             ) + say
-        new = state.model_copy(update={"stage": stage, "case_id": view.case_id})
+        new = state.model_copy(
+            update={"stage": stage, "case_id": view.case_id, "confirmed_order": fields.order_number}
+        )
         return DialogReply(state=new, say=say, case=view)
 
     async def current(self, state: DialogState) -> ComplaintView:
         assert state.case_id is not None
-        async with self.session.begin():
+        async with self.session.begin_nested():
             return await self.workflow().get(state.case_id, self.customer_ref)
 
     async def to_human(self, state: DialogState, view: ComplaintView) -> DialogReply:
-        async with self.session.begin():
+        async with self.session.begin_nested():
             view = await self.workflow().continue_case(
                 view.case_id,
                 self.customer_ref,
@@ -1105,7 +1191,7 @@ class Dialog:
     async def carry_out(
         self, state: DialogState, view: ComplaintView, proposal: Proposal, language: Language
     ) -> DialogReply:
-        async with self.session.begin():
+        async with self.session.begin_nested():
             agreed = await self.workflow().continue_case(
                 view.case_id,
                 self.customer_ref,
@@ -1113,7 +1199,7 @@ class Dialog:
                       expected_version=view.state_version),
             )  # fmt: skip
         if agreed.state == CaseState.EXECUTE:
-            async with self.session.begin():
+            async with self.session.begin_nested():
                 agreed = await self.workflow().continue_case(
                     view.case_id,
                     self.customer_ref,
