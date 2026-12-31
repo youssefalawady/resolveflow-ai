@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from resolveflow_api.agents.dialog import (
     disputes_amount,
+    his_sorry,
     money,
     numbers_in,
     pick_proposal,
@@ -348,6 +349,22 @@ async def test_the_model_words_the_reply_but_cannot_change_an_amount(
         "customer: why do I have to choose anything?",
         f"agent: {worded['say']}",
     ]
+
+
+def test_mostafa_is_sorry_as_a_man_and_only_once() -> None:
+    for draft_text in (
+        "آسفة... أقصد آسف إن ده حصل يا منى",
+        "آسفة... لا، آسف إن ده حصل يا منى",
+        "آسفة... آسف إن ده حصل يا منى",
+        "آسفة إن ده حصل يا منى",
+        "آسف إن ده حصل يا منى",
+    ):
+        assert his_sorry(draft_text) == "آسف إن ده حصل يا منى"
+    said = "معلش يا سارة، قصدي إني محتاجة... لأ، قصدي محتاج رقم الأوردر، وأنا معاكي."
+    assert his_sorry(said) == "معلش يا سارة، قصدي إني محتاج رقم الأوردر، وأنا معاكي."
+    assert his_sorry("وأنا مش شايفة الأوردر") == "وأنا مش شايف الأوردر"
+    about_her = "لو محتاجة حاجة تانية قوليلي، حضرتك عايزة كام واحدة؟"
+    assert his_sorry(about_her) == about_her
 
 
 def test_numbers_in_reads_both_digit_sets() -> None:

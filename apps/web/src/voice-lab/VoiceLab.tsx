@@ -1,5 +1,7 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { icon } from '../console/icon'
 import { MemoryAudioCapture } from './audio'
 import { interpretCorrection } from './metrics'
 import { runAzure, runElevenLabs, safeMessage, verifyAuthentication } from './providers'
@@ -190,16 +192,15 @@ export function VoiceLab() {
   return (
     <main className="voice-shell">
       <section className="voice-lab" aria-labelledby="voice-title">
-        <a className="back-link" href="/staff">← Staff</a>
-        <p className="eyebrow">Checkpoint 3 · Disposable experiment</p>
+        <a className="back-link" href="/staff"><ArrowLeft {...icon} />Staff</a>
+        <p className="muted">Checkpoint 3 · Disposable experiment</p>
         <h1 id="voice-title">Voice feasibility lab</h1>
-        <p className="hero__summary">Record one consented clip in memory, replay the exact same audio to both providers, and compare fields and latency.</p>
+        <p className="voice-lab__summary">Record one consented clip in memory, replay the exact same audio to both providers, and compare fields and latency.</p>
 
         <div className="privacy-banner"><strong>Privacy:</strong> Running a provider sends it your audio and may use credits. Verify authentication requests tokens only. Export before refreshing or closing this tab. JSON includes transcripts, never audio.</div>
 
         <div className="lab-grid">
           <section className="lab-card">
-            <span className="step-number">01</span>
             <h2>Choose and record</h2>
             <label className="field-label" htmlFor="test-case">Consented test sentence</label>
             <select id="test-case" value={testCaseId} onChange={(event) => resetTrial(event.target.value)} disabled={busy}>
@@ -208,17 +209,16 @@ export function VoiceLab() {
             <blockquote lang={testCase.language === 'en' ? 'en' : 'ar'} dir={testCase.language === 'en' ? 'ltr' : 'rtl'}>{testCase.prompt}</blockquote>
             <p className="muted">Check: {testCase.purpose}. Critical fields: {testCase.criticalFields.join(', ')}</p>
             <label className="consent-row"><input type="checkbox" disabled={busy} checked={consented} onChange={(event) => setConsented(event.target.checked)} /> I consent to recording this test sentence in browser memory.</label>
-            <button className={capturing ? 'danger-button' : 'primary-button'} onClick={toggleCapture} disabled={pending || (!capturing && (!consented || busy))}>{capturing ? 'Stop recording' : 'Start recording'}</button>
+            <button className={capturing ? 'danger' : 'primary'} onClick={toggleCapture} disabled={pending || (!capturing && (!consented || busy))}>{capturing ? 'Stop recording' : 'Start recording'}</button>
             {audio && <div className="audio-review"><audio controls src={audio.playbackUrl} /><span>{(audio.durationMs / 1000).toFixed(1)} seconds</span></div>}
           </section>
 
           <section className="lab-card">
-            <span className="step-number">02</span>
             <h2>Replay and compare</h2>
             <button disabled={busy} onClick={checkAuth}>Verify authentication</button>
             <p role="status">{auth}</p>
-            <button className="primary-button" disabled={busy || !consented || !audio || !availability.azure || !availability.elevenlabs}
-              onClick={() => runProviders('azure', 'elevenlabs')}>Run Both Providers</button>
+            <button className="primary" disabled={busy || !consented || !audio || !availability.azure || !availability.elevenlabs}
+              onClick={() => runProviders('azure', 'elevenlabs')}>Run both providers</button>
             <div className="provider-actions">
               {(['azure', 'elevenlabs'] as const).map((provider) => (
                 <button key={provider} onClick={() => runProviders(provider)} disabled={!audio || !availability[provider] || busy || !consented}>
@@ -247,12 +247,11 @@ export function VoiceLab() {
           </section>
 
           <section className="lab-card">
-            <span className="step-number">03</span>
             <h2>Correction and simulated handoff</h2>
             <div className="inline-field"><input aria-label="Correct transcript" value={correction} onChange={(event) => setCorrection(event.target.value)} placeholder="Type the corrected words" /><button onClick={addCorrection}>Record correction</button></div>
             {corrections.length > 0 && <p className="muted">Recorded corrections: {corrections.join(' · ')}</p>}
             <div className="two-way"><button onClick={speakReply}>Play browser reply</button><button onClick={() => { speechSynthesis.cancel(); record({ kind: 'simulated interruption' }) }}>Simulate interruption</button></div>
-            <button className="danger-button" onClick={recordFailedAttempt} disabled={failedAttempts >= 2}>Simulate · Mark recognition attempt failed ({failedAttempts}/2)</button>
+            <button onClick={recordFailedAttempt} disabled={failedAttempts >= 2}>Mark recognition attempt failed ({failedAttempts}/2)</button>
             {handoff && <pre className="event-output" aria-label="Structured handoff event">{JSON.stringify(handoff, null, 2)}</pre>}
           </section>
         </div>

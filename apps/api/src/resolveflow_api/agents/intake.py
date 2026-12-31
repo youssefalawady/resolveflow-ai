@@ -38,6 +38,8 @@ propose the complaint fields. You cannot approve, promise or change anything.
   were ordered: "I got one lamp instead of two" means quantity 1.
 - issue_type: damaged, missing_item, wrong_item, late, undelivered, refund_request,
   duplicate_charge or other. Use null if the text does not say.
+  Each line of customer_text was said after the one before it. When a later line corrects or
+  explains the problem ("it did arrive, but broken"), go by the later one.
 - human_requested: true only if the customer asks for a person.
 - Before you give a number, work the calculation out step by step in your thinking, even though
   the answer holds the number only.
@@ -254,8 +256,12 @@ async def propose_intake(
     llm: StructuredLLM,
     *,
     speech_alternatives: list[str] | None = None,
+    known: ProposedFields | None = None,
 ) -> IntakeProposal:
-    """Typed text, or speech when ``speech_alternatives`` is given (it may be empty)."""
+    """Typed text, or speech when ``speech_alternatives`` is given (it may be empty).
+
+    With known, what an earlier reading of the same product settled is not asked for again.
+    """
     orders = await customer_orders(session, customer_ref)
     payload: dict[str, object] = {
         "customer_text": text,
@@ -268,4 +274,17 @@ async def propose_intake(
         instructions=INTAKE_RULES,
         input_text=json.dumps(payload, ensure_ascii=False),
     )
+    if (
+        known
+        and draft.quantity is None
+        and draft.order_number in (None, known.order_number)
+        and draft.line_number in (None, known.line_number)
+    ):
+        draft = draft.model_copy(
+            update={
+                "order_number": known.order_number,
+                "line_number": known.line_number,
+                "quantity": known.quantity,
+            }
+        )
     return check_draft(draft, orders, text)

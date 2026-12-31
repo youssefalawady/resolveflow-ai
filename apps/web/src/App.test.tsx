@@ -8,10 +8,10 @@ import App from './App'
 const callerSays = vi.hoisted(() => ({ left: 1, hold: false }))
 vi.mock('./console/call', () => ({
   ring: async () => undefined,
-  openListener: async () => ({
+  openListener: async (recognise: (wav: Blob) => Promise<unknown>) => ({
     next: () =>
       callerSays.left-- > 0
-        ? Promise.resolve(new Blob(['wav'], { type: 'audio/wav' }))
+        ? Promise.resolve({ heard: recognise(new Blob(['wav'], { type: 'audio/wav' })) })
         : callerSays.hold
           ? new Promise<null>(() => undefined)
           : Promise.resolve(null),
@@ -98,7 +98,7 @@ function serve(answer: (url: string, init?: RequestInit) => Response | Promise<R
 const PASSWORD = 'test-password'
 
 function enter(name: string, password: string) {
-  fireEvent.click(screen.getByRole('button', { name: '👤 تسجيل الدخول' }))
+  fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }))
   fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: name } })
   fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: 'دخول' }))
@@ -119,11 +119,12 @@ describe('Store', () => {
     localStorage.setItem('resolveflow.scenario', 'late')
     render(<App />)
     enter('Mona', PASSWORD)
-    expect(await screen.findByText('Mona')).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'خروج' })).toBeVisible()
+    expect(screen.getByText('Mona')).toBeVisible()
     fireEvent.click(await screen.findByRole('button', { name: 'ضيف Desk lamp' }))
     fireEvent.click(screen.getByRole('button', { name: 'زوّد Desk lamp' }))
     fireEvent.click(screen.getByRole('button', { name: 'ضيف Bluetooth speaker' }))
-    fireEvent.click(screen.getByRole('button', { name: '🛒 السلة 3' }))
+    fireEvent.click(screen.getByRole('button', { name: 'السلة 3' }))
     expect(screen.getByText('2,750 جنيه')).toBeVisible() // 2 × 600 + 1500 + 50 delivery
     fireEvent.click(screen.getByRole('button', { name: 'أكّد الأوردر' }))
     expect(await screen.findByText('ORD-55555')).toBeVisible()
@@ -178,9 +179,10 @@ describe('Store', () => {
       return json({ customer_ref: 'WEB-OLD', name: 'yehia' }, 201)
     })
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: '👤 تسجيل الدخول' }))
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }))
     fireEvent.click(screen.getByRole('button', { name: 'جديد هنا؟ اعمل حساب' }))
     fireEvent.change(screen.getByLabelText('الاسم'), { target: { value: 'Yehia' } })
+    fireEvent.change(screen.getByLabelText('رقم موبايلك'), { target: { value: '01012345678' } })
     fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: '123' } })
     fireEvent.click(screen.getByRole('button', { name: 'اعمل الحساب' }))
     expect(screen.getByRole('alert')).toHaveTextContent('6')
@@ -188,31 +190,42 @@ describe('Store', () => {
     fireEvent.change(screen.getByLabelText('الباسورد'), { target: { value: PASSWORD } })
     fireEvent.click(screen.getByRole('button', { name: 'اعمل الحساب' }))
     expect(await screen.findByText('yehia')).toBeVisible()
-    expect(sent).toEqual([{ name: 'Yehia', password: PASSWORD, language: 'ar', claim: 'WEB-OLD' }])
+    expect(sent).toEqual([{ name: 'Yehia', password: PASSWORD, mobile: '01012345678', language: 'ar', claim: 'WEB-OLD' }])
   })
 
   it('switches the whole page to English and remembers it', async () => {
     serve(() => null)
     const { unmount } = render(<App />)
     openHelp()
-    fireEvent.click(screen.getByRole('button', { name: '🌐 English' }))
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
     expect(await screen.findByRole('button', { name: 'Add Desk lamp' })).toBeVisible()
     expect(screen.getByText('600 EGP')).toBeVisible()
-    expect(screen.getByRole('button', { name: '📞 Call Mostafa' })).toBeVisible()
-    expect(screen.getByText('Hi! Tell me what went wrong with your order.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Call Mostafa' })).toBeVisible()
+    expect(screen.getByText('Hi, tell me what went wrong with your order.')).toBeVisible()
     expect(document.documentElement.dir).toBe('ltr')
     const arabic = (document.body.textContent ?? '').replace('العربية', '')
     expect(arabic).not.toMatch(/[\u0600-\u06FF]/)
     unmount()
     render(<App />)
-    expect(screen.getByRole('button', { name: '🌐 العربية' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'العربية' })).toBeVisible()
+  })
+
+  it('opens the sign-in in a window that closes without signing in', () => {
+    serve(() => null)
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }))
+    expect(screen.getByRole('dialog', { name: 'سجّل دخول' })).toBeVisible()
+    expect(screen.getByLabelText('الاسم')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'اقفل شباك الدخول' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'تسجيل الدخول' })).toBeVisible()
   })
 
   it('asks to sign in before ordering', async () => {
     serve(() => null)
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'ضيف Desk lamp' }))
-    fireEvent.click(screen.getByRole('button', { name: '🛒 السلة 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'السلة 1' }))
     fireEvent.click(screen.getByRole('button', { name: 'أكّد الأوردر' }))
     expect(screen.getByRole('status')).toHaveTextContent('سجّل دخول الأول')
     expect(screen.getByLabelText('الباسورد')).toBeVisible()
@@ -251,11 +264,11 @@ describe('Calls', () => {
     })
     render(<App />)
     openHelp()
-    fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
+    fireEvent.click(screen.getByRole('button', { name: 'اتصل بمصطفى' }))
     expect(await screen.findByText(/معاك مصطفى المساعد الذكي/)).toBeVisible()
     expect(await screen.findByText('أنا منى ورقم الأوردر 55555')).toBeVisible()
     expect(await screen.findByText(/لقيت الأوردر رقم ORD-55555/)).toBeVisible()
-    expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
+    expect(await screen.findByText('المكالمة خلصت')).toBeVisible()
     expect(turns[0].state.stage).toBe('identify')
     expect(turns[0].voice).toBe('female')
   })
@@ -274,17 +287,17 @@ describe('Calls', () => {
     })
     render(<App />)
     openHelp()
-    fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
+    fireEvent.click(screen.getByRole('button', { name: 'اتصل بمصطفى' }))
     expect(await screen.findByText('أنا عمر')).toBeVisible() // the first call is waiting on its reply
-    fireEvent.click(screen.getByRole('button', { name: '📴 إنهاء المكالمة' }))
-    fireEvent.click(await screen.findByRole('button', { name: '📞 اتصل بمصطفى' }))
+    fireEvent.click(screen.getByRole('button', { name: 'إنهاء المكالمة' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'اتصل بمصطفى' }))
     expect(await screen.findByText(/بسمعك/)).toBeVisible() // the second call answers and listens
     answerFirstCall(json({ state: { ...identify, language: 'ar' }, say: 'رد متأخر من المكالمة الأولى' }))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByText('رد متأخر من المكالمة الأولى')).toBeNull()
     expect(screen.getByText(/بسمعك/)).toBeVisible()
-    expect(screen.getByRole('button', { name: '📴 إنهاء المكالمة' })).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: '📴 إنهاء المكالمة' }))
+    expect(screen.getByRole('button', { name: 'إنهاء المكالمة' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'إنهاء المكالمة' }))
   })
 
   it('keeps the line open when a person takes over, as the caller the call identified', async () => {
@@ -308,17 +321,17 @@ describe('Calls', () => {
     })
     render(<App />)
     openHelp()
-    fireEvent.click(screen.getByRole('button', { name: '📞 اتصل بمصطفى' }))
+    fireEvent.click(screen.getByRole('button', { name: 'اتصل بمصطفى' }))
     expect(await screen.findByText('حوّلنا شكوتك لموظف')).toBeVisible()
     await waitFor(() => expect(said).toEqual(['أيوه معاك'])) // goes to the person, not the model
-    expect(screen.getByRole('button', { name: '📴 إنهاء المكالمة' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'إنهاء المكالمة' })).toBeVisible()
     const at = '2026-12-20T10:00:00Z'
     desk.messages = [{ sequence: 7, sender: 'staff', text: 'معاك آنا من خدمة العملاء', at }]
     expect(await screen.findByText('معاك آنا من خدمة العملاء', {}, { timeout: 4000 })).toBeVisible()
     desk.messages.push({ sequence: 9, sender: 'staff', text: 'حلّيناها', at })
     desk.closed = true
     expect(await screen.findByText('حلّيناها', {}, { timeout: 4000 })).toBeVisible()
-    expect(await screen.findByText('📴 المكالمة خلصت')).toBeVisible()
+    expect(await screen.findByText('المكالمة خلصت')).toBeVisible()
     expect([...tokens]).toEqual(['WEB-ABC.sig'])
   }, 12_000)
 })
@@ -331,7 +344,7 @@ describe('Staff page', () => {
     expect(await screen.findByRole('heading', { name: 'All cases' })).toBeVisible()
     expect(await screen.findByText('Delivered with carrier damage.')).toBeVisible()
     expect(screen.getByText('agents 1/2')).toBeVisible()
-    expect(screen.getByText(/working/)).toBeVisible()
+    expect(screen.getByText(/Working/)).toBeVisible()
     expect(screen.getByText(/900 EGP/)).toBeVisible()
     expect(screen.getByText(/Plan round 0: Order investigator, Warehouse/)).toBeVisible()
   })
@@ -357,12 +370,12 @@ describe('Staff page', () => {
     window.history.pushState(null, '', '/staff')
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Needs a person1' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Nothing in the records.*Mona · ORD-9/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Nothing in the records.*Mona ORD-9/ }))
     expect(await screen.findByText('Ask the customer for a photo.')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: '🌐 العربية' }))
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }))
     expect(screen.getByText('اطلب صورة من العميل.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'استلم الشكوى' })).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: '🌐 English' }))
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
     fireEvent.click(screen.getByRole('button', { name: 'Take this case' }))
     fireEvent.change(await screen.findByLabelText('Message to the customer'), { target: { value: 'ممكن صورة؟' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))

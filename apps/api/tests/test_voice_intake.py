@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from resolveflow_api.main import app
-from resolveflow_api.routes.complaints import asr_client, tts_client
+from resolveflow_api.routes.complaints import asr_client, live_tts, tts_client
 from resolveflow_api.seed import ScenarioIds
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript
 from resolveflow_api.voice.numbers import spoken_digits_to_numbers
-from resolveflow_api.voice.tts import ElevenLabsTts, FallbackTts, TtsClient, TtsUnavailable
+from resolveflow_api.voice.tts import ElevenLabsTts, FallbackTts, TtsClient, TtsUnavailable, marked
 from tests.test_agents_routes import Harness, client, harness  # noqa: F401
 from tests.test_workflow_agents import customer_ref
 
@@ -293,6 +293,39 @@ async def test_when_elevenlabs_fails_the_local_voice_answers() -> None:
         await FallbackTts().speak("hello", "en")
 
 
+async def test_live_speech_streams_pcm_and_fails_plainly_before_any_sound(
+    db_engine: AsyncEngine,
+    scenarios: dict[str, ScenarioIds],
+) -> None:
+    ref = await customer_ref(db_engine, scenarios["damaged_item"])
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.ReadTimeout("stalled")  # tried once more
+        return httpx.Response(200, content=b"\x01\x00" * 50)
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401)
+
+    body = {"text": "رقم الأوردر كام؟", "language": "ar"}
+    headers = {"X-Demo-Customer-Ref": ref}
+
+    async def speak(voice: ElevenLabsTts | None) -> httpx.Response:
+        app.dependency_overrides[live_tts] = lambda: voice
+        return await http.post("/complaints/speak/live", json=body, headers=headers)
+
+    async with client() as http:
+        off = await speak(None)
+        on = await speak(ElevenLabsTts("k", "v", transport=httpx.MockTransport(handle)))
+        bad = await speak(ElevenLabsTts("k", "v", transport=httpx.MockTransport(refuse)))
+    assert (off.status_code, on.status_code, bad.status_code) == (503, 200, 502)
+    assert on.content == b"\x01\x00" * 50 and on.headers["x-audio-rate"] == "24000"
+    assert len(seen) == 2 and seen[1].url.params["output_format"] == "pcm_24000"
+    assert seen[1].url.path == "/v1/text-to-speech/v/stream"
+
+
 def test_the_multilingual_v2_model_is_not_sent_a_language_code() -> None:
     seen: list[dict[str, Any]] = []
 
@@ -312,3 +345,10 @@ def test_order_numbers_are_read_digit_by_digit_and_amounts_stay_whole() -> None:
     assert (
         spoken_text("الطلب رقم ORD-4572: نرجّعلك 900 جنيه") == "الطلب رقم 4 5 7 2: نرجّعلك 900 جنيه"
     )
+
+
+def test_endings_are_spoken_to_a_man_or_a_woman() -> None:
+    text = "حقك علينا، معاك في البنك. اللي عندك؟"
+    assert marked(text, "male") == "حق\u064eك علينا، معاك في البنك. اللي عند\u064eك؟"
+    assert marked(text, "female") == "حق\u0650ك علينا، معاك في البنك. اللي عند\u0650ك؟"
+    assert marked(text, None) == text

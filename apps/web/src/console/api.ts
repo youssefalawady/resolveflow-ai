@@ -45,7 +45,7 @@ const customerHeaders = {
 }
 const staffHeaders = { 'X-Staff-Id': STAFF_ID }
 
-export type Stage = 'identify' | 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
+export type Stage = 'identify' | 'verify' | 'intake' | 'confirm' | 'choose' | 'confirm_choice' | 'done'
 
 /** How the voice sounds, for Arabic word forms only; null when unsure. */
 export type Voice = 'male' | 'female' | null
@@ -77,6 +77,7 @@ export type IntakeFields = {
 }
 
 export type DialogReply = {
+  handoff_ticket?: string | null
   state: DialogState
   say: string
   case: CaseSummary | null
@@ -247,8 +248,12 @@ export async function converse(
   return readJson<DialogReply>(response)
 }
 
+/** Whether the caller is a man or a woman, for how the spoken replies end their words. */
+let spokenTo: Voice = null
+
 /** Answer a web call: the assistant's greeting and the state for the first turn. */
 export async function startCall(): Promise<DialogReply> {
+  spokenTo = null
   return readJson<DialogReply>(await fetch(`/api/calls/start?language=${language()}`, { method: 'POST' }))
 }
 
@@ -269,7 +274,9 @@ export async function callTurn(
     headers: { 'Content-Type': 'application/json', ...(account && { 'X-Demo-Customer-Ref': account }) },
     body: JSON.stringify(body),
   })
-  return readJson<DialogReply>(response)
+  const reply = await readJson<DialogReply>(response)
+  spokenTo = (reply.state as { voice?: Voice }).voice ?? null
+  return reply
 }
 
 export async function hear(wav: Blob): Promise<Heard> {
@@ -277,6 +284,7 @@ export async function hear(wav: Blob): Promise<Heard> {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'audio/wav' },
     body: wav,
+    signal: AbortSignal.timeout(15_000),
   })
   return readJson<Heard>(response)
 }
@@ -284,15 +292,47 @@ export async function hear(wav: Blob): Promise<Heard> {
 export async function speak(
   text: string,
   language: 'ar' | 'en',
+  signal?: AbortSignal,
 ): Promise<{ audio: Blob; provider: string } | null> {
   const response = await fetch('/api/complaints/speak', {
     method: 'POST',
     headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: text.slice(0, 600), language }),
-    signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify({ text: text.slice(0, 600), language, voice: spokenTo }),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+      : AbortSignal.timeout(20_000),
   })
   if (!response.ok) return null
   return { audio: await response.blob(), provider: response.headers.get('X-Tts-Provider') ?? '' }
+}
+
+/** A reply as raw sound that can be played while it is still being made, or null. */
+export async function speakLive(
+  text: string,
+  language: 'ar' | 'en',
+  signal?: AbortSignal,
+): Promise<{ body: ReadableStream<Uint8Array>; rate: number } | null> {
+  const response = await fetch('/api/complaints/speak/live', {
+    method: 'POST',
+    headers: { 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'], 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: text.slice(0, 600), language, voice: spokenTo }),
+    signal,
+  })
+  const rate = Number(response.headers.get('X-Audio-Rate'))
+  return response.ok && response.body && rate ? { body: response.body, rate } : null
+}
+
+export async function recognitionHandoff(
+  ticket: string,
+  language: 'ar' | 'en',
+  state: DialogState | null,
+): Promise<{ case_id: string; caller: string }> {
+  return readJson(await fetch('/api/calls/recognition-handoff', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ticket, language, caller: state?.caller, case_id: state?.case_id }),
+    signal: AbortSignal.timeout(10_000),
+  }))
 }
 
 export async function listCases(): Promise<CaseRow[]> {
@@ -393,8 +433,26 @@ async function account(path: string, body: Record<string, unknown>): Promise<Pro
 
 export const signIn = (name: string, password: string) => account('login', { name, password })
 
-export const createAccount = (name: string, password: string) =>
-  account('accounts', { name, password, language: language(), claim: oldCustomer(name) })
+/** What Mostafa asks on a call to know it is the owner of the account. */
+export type Owner = { mobile: string }
+
+export const createAccount = (name: string, password: string, owner: Owner) =>
+  account('accounts', { name, password, ...owner, language: language(), claim: oldCustomer(name) })
+
+/** Whether the account has what Mostafa asks its owner on a call; the answers never come back. */
+export async function ownerDetailsSaved(): Promise<boolean> {
+  return (await readJson<{ saved: boolean }>(await fetch('/api/demo/owner-details', { headers: customerHeaders }))).saved
+}
+
+export async function saveOwnerDetails(owner: Owner): Promise<void> {
+  await readJson(
+    await fetch('/api/demo/owner-details', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Demo-Customer-Ref': customerHeaders['X-Demo-Customer-Ref'] },
+      body: JSON.stringify(owner),
+    }),
+  )
+}
 
 export async function catalog(): Promise<Product[]> {
   return readJson<Product[]>(await fetch('/api/demo/catalog'))

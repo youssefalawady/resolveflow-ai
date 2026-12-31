@@ -6,11 +6,12 @@ There is no password reset and no limit on tries, so this is not sign-in for a p
 """
 
 import asyncio
+import re
 import secrets
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -26,6 +27,9 @@ Session = Annotated[AsyncSession, Depends(complaint_session)]
 AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
+MobileText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
+
+
 class SignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,9 +42,63 @@ class SignUp(BaseModel):
 
     name: AccountName
     password: Annotated[SecretStr, Field(min_length=6, max_length=128)]
+    # Mostafa asks for its last digits on a call, to know it is the owner.
+    mobile: MobileText
     language: Literal["ar", "en"] = "ar"
     # A customer made in this browser before accounts had passwords, to keep their orders.
     claim: Annotated[str, StringConstraints(min_length=1, max_length=40)] | None = None
+
+
+class OwnerDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mobile: MobileText
+
+
+class OwnerDetailsSaved(BaseModel):
+    saved: bool
+
+
+SignedIn = Annotated[str, Header(alias="X-Demo-Customer-Ref", min_length=1, max_length=40)]
+
+
+def last_four(mobile: str) -> str:
+    """The end of an Egyptian mobile number: all that is kept of it."""
+    digits = re.sub(r"\D", "", mobile)
+    if not re.fullmatch(r"(?:0|20|0020)?1[0125]\d{8}", digits, re.ASCII):
+        raise HTTPException(status_code=422, detail="Not an Egyptian mobile number.")
+    return digits[-4:]
+
+
+async def account_of(session: AsyncSession, customer_ref: str) -> CustomerAccount:
+    account = await session.scalar(
+        select(CustomerAccount)
+        .join(Customer, CustomerAccount.customer_id == Customer.id)
+        .where(Customer.external_ref == customer_ref)
+    )
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    return account
+
+
+@router.get("/owner-details")
+async def owner_details(session: Session, customer_ref: SignedIn) -> OwnerDetailsSaved:
+    """Whether the account has them. The details themselves are never sent back."""
+    async with session.begin():
+        account = await account_of(session, customer_ref)
+        return OwnerDetailsSaved(saved=account.mobile_last4 is not None)
+
+
+@router.put("/owner-details")
+async def save_owner_details(
+    body: OwnerDetails, session: Session, customer_ref: SignedIn
+) -> OwnerDetailsSaved:
+    """What Mostafa asks on a call. Only the last four digits of the mobile are kept."""
+    ending = last_four(body.mobile)
+    async with session.begin():
+        account = await account_of(session, customer_ref)
+        account.mobile_last4 = ending
+    return OwnerDetailsSaved(saved=True)
 
 
 def login_name(name: str) -> str:
@@ -64,6 +122,7 @@ async def unclaimed(session: AsyncSession, customer_ref: str, login: str) -> Cus
 @router.post("/accounts", status_code=201)
 async def sign_up(body: SignUp, session: Session, now: Clock) -> CustomerOut:
     login = login_name(body.name)
+    ending = last_four(body.mobile)
     hashed = await asyncio.to_thread(hash_password, body.password.get_secret_value())
     try:
         async with session.begin():
@@ -84,6 +143,7 @@ async def sign_up(body: SignUp, session: Session, now: Clock) -> CustomerOut:
                     customer_id=customer.id,
                     login_name=login,
                     password_hash=hashed,
+                    mobile_last4=ending,
                     created_at=now,
                 )
             )

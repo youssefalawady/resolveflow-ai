@@ -18,10 +18,26 @@ LOWEST, HIGHEST = 65.0, 400.0  # Hz, the pitch of speech
 FRAME_SECONDS, HOP_SECONDS = 0.048, 0.016
 CLEAR = 0.6  # how strongly a frame must repeat itself to count as a voiced sound
 MIN_VOICED_SECONDS = 0.4
+AGREE_WITHIN = 0.25  # two ways of measuring one voice may differ by this much
 
 
 def pitch(audio: np.ndarray, rate: int) -> float | None:
-    """The median pitch in Hz, or None when there is too little clear speech."""
+    """The median pitch in Hz, or None when there is too little clear speech or no sure answer.
+
+    A phone line cuts the lowest sounds, and a man's voice can then seem an octave higher. Evening
+    out the harmonics brings the true pitch back, so an answer needs both measurements to agree.
+    """
+    plain = _measure(audio, rate, 1.0)
+    if plain is None:
+        return None
+    even = _measure(audio, rate, 0.5)
+    if even is None:  # nothing to compare with: only a low pitch cannot be an octave too high
+        return plain if plain < MALE_BELOW else None
+    return plain if abs(plain - even) <= AGREE_WITHIN * min(plain, even) else None
+
+
+def _measure(audio: np.ndarray, rate: int, evenness: float) -> float | None:
+    """The median pitch, with each frame's power spectrum raised to ``evenness`` first."""
     size, hop = int(rate * FRAME_SECONDS), int(rate * HOP_SECONDS)
     if len(audio) < size:
         return None
@@ -40,6 +56,7 @@ def pitch(audio: np.ndarray, rate: int) -> float | None:
     # Speech pitch lives low: drop what is above 900 Hz, and mains hum below 60 Hz.
     hertz = np.fft.rfftfreq(length, 1 / rate)
     power[:, (hertz > 900) | (hertz < 60)] = 0
+    power = power**evenness
     repeat = np.fft.irfft(power, length)[:, :size]
     shape = np.fft.irfft(np.abs(np.fft.rfft(window, length)) ** 2, length)[:size]
     first, last = int(rate / HIGHEST), int(rate / LOWEST)

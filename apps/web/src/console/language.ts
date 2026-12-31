@@ -38,35 +38,39 @@ export function label(names: Record<string, Text>, code: string | null | undefin
 }
 
 export const direction = () => (language() === 'ar' ? 'rtl' : 'ltr')
+/** Typed text picks its own direction; an empty field follows the page. */
+export const typed = (value: string) => (value ? 'auto' : direction())
+/** How many of a product. Isolated in Arabic, where the sign would jump to the other side. */
+export const times = (count: number) => t(`×${count}`, `\u2066×${count}\u2069`)
 export const locale = () => (language() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')
 
 export const STATES: Record<string, Text> = {
-  INTAKE: ['INTAKE', 'تسجيل'],
-  INVESTIGATE: ['INVESTIGATE', 'تحقيق'],
-  RECONCILE: ['RECONCILE', 'مطابقة'],
-  PROPOSE: ['PROPOSE', 'تجهيز الحلول'],
-  AWAITING_AGREEMENT: ['AWAITING AGREEMENT', 'مستني موافقة العميل'],
-  EXECUTE: ['EXECUTE', 'تنفيذ'],
-  RESOLVED: ['RESOLVED', 'اتحلّت'],
-  ESCALATED: ['ESCALATED', 'محتاجة موظف'],
+  INTAKE: ['Intake', 'تسجيل'],
+  INVESTIGATE: ['Investigate', 'تحقيق'],
+  RECONCILE: ['Reconcile', 'مطابقة'],
+  PROPOSE: ['Propose', 'تجهيز الحلول'],
+  AWAITING_AGREEMENT: ['Awaiting agreement', 'مستني موافقة العميل'],
+  EXECUTE: ['Execute', 'تنفيذ'],
+  RESOLVED: ['Resolved', 'اتحلّت'],
+  ESCALATED: ['Needs a person', 'محتاجة موظف'],
 }
 
 export const ISSUES: Record<string, Text> = {
-  damaged: ['damaged', 'وصل تالف'],
-  missing_item: ['missing item', 'قطعة ناقصة'],
-  wrong_item: ['wrong item', 'منتج غلط'],
-  late: ['late', 'متأخر'],
-  undelivered: ['not delivered', 'ما وصلش'],
-  refund_request: ['refund request', 'طلب استرجاع'],
-  duplicate_charge: ['charged twice', 'اتخصم مرتين'],
-  other: ['other', 'حاجة تانية'],
+  damaged: ['Damaged', 'وصل تالف'],
+  missing_item: ['Missing item', 'قطعة ناقصة'],
+  wrong_item: ['Wrong item', 'منتج غلط'],
+  late: ['Late', 'متأخر'],
+  undelivered: ['Not delivered', 'ما وصلش'],
+  refund_request: ['Refund request', 'طلب استرجاع'],
+  duplicate_charge: ['Charged twice', 'اتخصم مرتين'],
+  other: ['Other', 'حاجة تانية'],
 }
 
 export const REMEDIES: Record<string, Text> = {
-  refund: ['refund', 'استرجاع الفلوس'],
-  replacement: ['replacement', 'استبدال'],
-  status_update: ['status update', 'متابعة التوصيل'],
-  store_credit: ['store credit', 'رصيد في المتجر'],
+  refund: ['Refund', 'استرجاع الفلوس'],
+  replacement: ['Replacement', 'استبدال'],
+  status_update: ['Status update', 'متابعة التوصيل'],
+  store_credit: ['Store credit', 'رصيد في المتجر'],
 }
 
 export const DELIVERIES: Record<string, Text> = {

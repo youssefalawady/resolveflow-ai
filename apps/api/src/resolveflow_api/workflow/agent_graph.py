@@ -118,12 +118,14 @@ class AgentWorkflow:
         sessions: SessionFactory,
         llm: StructuredLLM,
         *,
+        talk: StructuredLLM | None = None,
         clock: Clock = _now,
         max_steps: int = DEFAULT_MAX_STEPS,
         strategy: ReviewStrategy = "adaptive",
     ) -> None:
         self.sessions = sessions
         self.llm = llm
+        self.talk = talk or llm  # for conversations with a customer
         self.clock = clock
         self.max_steps = max_steps
         self.strategy = strategy

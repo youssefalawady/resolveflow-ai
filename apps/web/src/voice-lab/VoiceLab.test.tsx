@@ -69,7 +69,7 @@ it('keeps both attempts across case changes even when Azure fails', async () => 
   fireEvent.click(screen.getByRole('checkbox'))
   fireEvent.click(screen.getByText('Start recording'))
   fireEvent.click(await screen.findByText('Stop recording'))
-  const both = screen.getByText('Run Both Providers')
+  const both = screen.getByText('Run both providers')
   await waitFor(() => expect(both).toBeEnabled())
   fireEvent.click(both)
   await screen.findByText('test')

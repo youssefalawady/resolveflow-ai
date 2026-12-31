@@ -12,6 +12,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // The phone line on this PC (apps/phone), for "call me". Closed unless it is running.
+      '/phone': {
+        target: 'http://127.0.0.1:8031',
+        rewrite: (path) => path.replace(/^\/phone/, ''),
+      },
     },
   },
   test: {
