@@ -185,3 +185,9 @@ def test_detail_recall(question: str) -> None:
     assert is_recall(question)
     reply = claims.acknowledge(question, None)
     assert "speaker" in reply and ("damage" in reply or "تلف" in reply)
+
+
+def test_a_name_ends_where_the_order_begins() -> None:
+    claims = Claims()
+    claims.observe("أنا اسمي كريم والأوردر 44624 وصل مكسور")
+    assert (claims.name, claims.order) == ("كريم", "44624")
