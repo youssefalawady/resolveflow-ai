@@ -15,6 +15,7 @@ export function loadProfile(): Profile | null {
 }
 
 export function saveProfile(profile: Profile | null): void {
+  if (loadProfile()?.customer_ref !== profile?.customer_ref) sessionStorage.removeItem(dialogKey())
   if (profile) localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
   else localStorage.removeItem(PROFILE_KEY)
 }
@@ -51,6 +52,8 @@ export type Stage = 'identify' | 'verify' | 'intake' | 'confirm' | 'choose' | 'c
 export type Voice = 'male' | 'female' | null
 
 export type DialogState = {
+  conversation_id?: string
+  revision?: number
   stage: Stage
   said: string[]
   fields: Record<string, unknown> | null
@@ -78,6 +81,8 @@ export type IntakeFields = {
 
 export type DialogReply = {
   handoff_ticket?: string | null
+  transcript?: string[]
+  trimmed?: boolean
   state: DialogState
   say: string
   case: CaseSummary | null
@@ -230,14 +235,31 @@ async function readJson<T>(response: Response): Promise<T> {
   return body as T
 }
 
+export function dialogKey() {
+  return 'resolveflow.dialog.' + customerHeaders['X-Demo-Customer-Ref']
+}
+
+export async function savedDialog(action: 'resume' | 'forget', id: string, call = false) {
+  const account = call ? loadProfile()?.customer_ref : customerHeaders['X-Demo-Customer-Ref']
+  const response = await fetch('/api/complaints/conversation/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(account && { 'X-Demo-Customer-Ref': account }) },
+    body: JSON.stringify({ conversation_id: id, call, transcript: action === 'resume' }),
+  })
+  if (response.status === 404 || response.status === 204) return null
+  return readJson<DialogReply>(response)
+}
+
 export async function converse(
   text: string,
   state: DialogState | null,
+  firstId: string,
   alternatives: string[] = [],
   voice: Voice = null,
 ): Promise<DialogReply> {
   const body: Record<string, unknown> = { text }
-  if (state) body.state = state
+  if (state) body.state = { conversation_id: state.conversation_id, revision: state.revision }
+  else body.first_id = firstId
   if (alternatives.length) body.alternatives = alternatives.slice(0, 2)
   if (voice) body.voice = voice
   const response = await fetch('/api/complaints/conversation', {

@@ -6,6 +6,7 @@ import { callTurn, deskStatus, type Heard, recognitionHandoff, speak, speakLive,
 import { openListener, playLive, type Listener } from './call'
 
 vi.mock('./api', () => ({
+  dialogKey: () => 'resolveflow.dialog.test',
   callTurn: vi.fn(), converse: vi.fn(), deskStatus: vi.fn(), hear: vi.fn(),
   recognitionHandoff: vi.fn(), sayToStaff: vi.fn(), speak: vi.fn(), speakLive: vi.fn(), startCall: vi.fn(),
 }))

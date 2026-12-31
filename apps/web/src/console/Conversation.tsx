@@ -5,6 +5,8 @@ import {
   callTurn,
   converse,
   deskStatus,
+  dialogKey,
+  savedDialog,
   hear,
   recognitionHandoff,
   sayToStaff,
@@ -66,7 +68,10 @@ const NO_SPEECH_MS = 8000
 export function Conversation() {
   const [lines, setLines] = useState<Line[]>([OPENING])
   const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
+  const [key] = useState(dialogKey)
+  const [saved] = useState(() => sessionStorage.getItem(key))
+  const [busy, setBusy] = useState<string | null>(saved ? '…' : null)
+  const pending = useRef<{ id: string; text: string } | null>(null)
   const [voiceOn, setVoiceOn] = useState(true)
   const recording = useRef<Recording | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
@@ -96,6 +101,29 @@ export function Conversation() {
     desk.current = next
     setDeskCase(next?.caseId ?? null)
   }
+
+  useEffect(() => {
+    if (!saved) return
+    let active = true
+    const generation = callId.current
+    void savedDialog('resume', saved).then((reply) => {
+      if (!active || generation !== callId.current) return
+      if (!reply) {
+        sessionStorage.removeItem(key)
+        return
+      }
+      stateNow.current = reply.state
+      const restored = (reply.transcript ?? reply.state.history).map((line): Line => line.startsWith('customer: ')
+        ? { who: 'customer', text: line.slice(10) }
+        : { who: 'agent', text: line.slice(7) })
+      if (reply.trimmed) restored.unshift({ who: 'activity', text: t('Some earlier messages were omitted.', 'بعض الرسائل السابقة غير معروضة.') })
+      setLines(restored)
+      if (reply.case?.state === 'ESCALATED') follow({ caseId: reply.case.case_id, caller: null })
+    }).catch(() => {
+      if (active) setLines([{ who: 'error', text: t('Could not restore chat.', 'تعذر استعادة المحادثة.') }])
+    }).finally(() => { if (active) setBusy(null) })
+    return () => { active = false }
+  }, [key, saved])
 
   // While on a call: the call timer and the microphone meter.
   useEffect(() => {
@@ -324,15 +352,20 @@ export function Conversation() {
     }
     setBusy(t('Thinking…', 'بيفكّر…'))
     const current = stateNow.current
+    const generation = callId.current
+    if (!current && pending.current?.text !== text) pending.current = { id: crypto.randomUUID(), text }
     // A call (and what follows it) runs as the caller it identified, not the page's profile.
     const onCall = current !== null && (current.stage === 'identify' || current.stage === 'verify' || Boolean(current.caller))
     try {
       const reply =
         onCall && current
           ? await callTurn(text, current, alternatives, voice)
-          : await converse(text, current, alternatives, voice)
+          : await converse(text, current, pending.current?.id ?? crypto.randomUUID(), alternatives, voice)
       if (!live()) return null // the call this belonged to has ended
+      if (generation !== callId.current) return null
       stateNow.current = reply.state
+      pending.current = null
+      if (!onCall && reply.state.conversation_id) sessionStorage.setItem(key, reply.state.conversation_id)
       setLines((all) => [...all, { who: 'agent', text: reply.say }])
       setBusy(null)
       if (!inCall.current) {
@@ -416,6 +449,8 @@ export function Conversation() {
     const live = () => inCall.current && callId.current === id
     inCall.current = true
     follow(null)
+    pending.current = null
+    sessionStorage.removeItem(key)
     stateNow.current = null
     setLines([{ who: 'activity', text: t('Calling Mostafa, the AI assistant', 'بتتصل بمصطفى، المساعد الذكي') }])
     setCallStarted(Date.now())
@@ -508,9 +543,25 @@ export function Conversation() {
     }
   }
 
-  function restart() {
+  async function restart() {
+    if (busy !== null) return
+    const state = stateNow.current
+    if (state?.conversation_id) {
+      const call = state.stage === 'identify' || state.stage === 'verify' || Boolean(state.caller) || !sessionStorage.getItem(key)
+      setBusy('…')
+      try {
+        await savedDialog('forget', state.conversation_id, call)
+      } catch {
+        setLines((lines) => [...lines, { who: 'error', text: t('Could not delete chat. Retry reset.', 'تعذر حذف المحادثة. حاول مرة أخرى.') }])
+        return
+      } finally {
+        setBusy(null)
+      }
+    }
     hangUp()
     follow(null)
+    pending.current = null
+    sessionStorage.removeItem(key)
     stateNow.current = null
     setLines([OPENING])
     say(greeting())

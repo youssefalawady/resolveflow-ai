@@ -1,0 +1,3369 @@
+{
+  "audit_date": "2026-12-31",
+  "branch": "fix/conversation-memory",
+  "head": "6eeb6b276e090f4edb0e8ce01316c90d92ac389b",
+  "committed_implementation": false,
+  "entry_sha256": {
+    "FINAL_PROJECT_REVIEW.md": "CDDED8C158A6C55C9D9784CBE38547C684C47261852786DE9F31D0B8BB64FAD3",
+    "apps/api/alembic/versions/20261230_0004_conversations.py": "DE2FB861D97D284ECB271DEA041DA36507CB933B3D283ED7C43028FD44CF58E5",
+    "apps/api/alembic/versions/20261230_0005_sessions.py": "B922ADE0C9E7248557364E8E0729AF7BFFDAA02CBEE2B241EDCC1192941EF582",
+    "apps/api/src/resolveflow_api/agents/claims.py": "A78686FEB7E55522512FE5DA759C1E1D8C68FEFCE15404FD6F4F71C37B505601",
+    "apps/api/src/resolveflow_api/conversation_memory.py": "8DB61014EC04F15F45BF7F8F387FC9274660C4D50380354AB8C02D1A576D7476",
+    "apps/api/tests/test_claim_resolution.py": "CF08DC2EAA17F784C375E57E1837FC2944A002217DC542DA629D847A2BF8546F",
+    "apps/api/tests/test_conversation_memory.py": "2DA4B8944E4323B078A0BA8B6C396B5575DB7D8596543FD816706F9502779357",
+    "apps/api/tests/test_memory_v2.py": "A848B6A535B1E93FA32782D8CEDA8B061AE0DF8D306322B113A2D3FF1BD3D2F6",
+    "docs/reviews/case-restart.ps1": "0B5A834E44591E00193462C9067B891DEC3DFED4882BD07DC076AB04FC4AB63C",
+    "docs/reviews/conversation-memory-final-review.md": "F3F8B732564FBC92C8E62120650AA09F82158DEE9B2928D83EA2C10BA47D788F",
+    "docs/reviews/conversation-memory-review-v2.md": "5F3B0155446DC9786B73889FB8D1E5A7BAF186609C5F625EB73D5560D7827686",
+    "docs/reviews/conversation-memory-review-v3.md": "2D9B95182A862185983FBA67171F2D6370D1647BAA12FAA238673A1FCC748480",
+    "docs/reviews/conversation-memory-review.md": "5DACE389D2778F171D1CAA6037C6083E8D2FE5DC54BF373398E11EE92D23FCA7",
+    "docs/reviews/database-restart-v2.ps1": "05345B9EE40B05787EB5BFACB11E261E180074C1BE24D250C01309A419353C6A",
+    "docs/reviews/final-recall-check.mjs": "444143DFF62FA84763EAACCC707FD5BFF30CC9C4C4627F6F5D34DEF3245764EE",
+    "docs/reviews/live-memory-v2.mjs": "B993BCA460731A4E079BDE4BB8D44A568AF1A1DD36E829B4246A94A72B3A52AA",
+    "docs/reviews/memory_probe.py": "6FD951B95BFF06A124711FF5EB391BEC1AA5110A8942CB5210DF37FA87CB074D",
+    "docs/reviews/run-probe.ps1": "978A7FF05CC75801DD487DDA91B372D4D5579145C120CB6B31E72414F5210FE5",
+    "scripts/check-conversation.ps1": "E79BB12C1C4C032F3C89CD4EE15A77240B3BF2222B3D7F4E3B548DE27ADC6EA3",
+    "README.md": "DE9C256B72F33157C49881E0A764C4685F410021A623F211833E0BA9839E7B6F",
+    "apps/api/src/resolveflow_api/agents/caller.py": "EFC266C183BE510843455B5569BD1CDDBBB1DCCF3200F3F5E29D71B8ECBCE3CB",
+    "apps/api/src/resolveflow_api/agents/dialog.py": "4715C59F4BCEB652A65B98A02A1969437422259D5F9C0B93F808B79850FE2269",
+    "apps/api/src/resolveflow_api/agents/intake.py": "8E92FE19F691972FB985986D1EA90B89041E6BAE89C1A36E8D2E8F860439F4D2",
+    "apps/api/src/resolveflow_api/agents/llm/__init__.py": "FDD1409DD6F39A46B09B9E42326D5D95B330C7614B50394AEBF6A6D416B4C056",
+    "apps/api/src/resolveflow_api/agents/loop.py": "0B46D92D736341081DA5603D3A7F185572346E6558E0D90604B2BFE2B01E106F",
+    "apps/api/src/resolveflow_api/config.py": "C6DA828091367E0202EBBA53F75807B789D3AC4295A72A43732AE752A6C321D9",
+    "apps/api/src/resolveflow_api/main.py": "11BC0F0010E7C37BFAD19D59AC729C4E3E90078291EE2415AFC5E9C33357B965",
+    "apps/api/src/resolveflow_api/models.py": "67725EBEAFD4AE7C1BEF1B45C88BE862AD3AE2ED44144D6D57F0E16CD3190CEB",
+    "apps/api/src/resolveflow_api/routes/accounts.py": "BE6280D7CC5D0785BA6183B913357017BDB7F5B439A272A81C768E6D02C2AC23",
+    "apps/api/src/resolveflow_api/routes/calls.py": "8CBF31903ECE3A77764B84B42BFB62BD24E5572B39CE9CA83FC58CD638DE7AF1",
+    "apps/api/src/resolveflow_api/routes/complaints.py": "2B61B6E3356780A890F3E6AB2E05524981723A17FE7860D00AD7DE5C4460E7DC",
+    "apps/api/src/resolveflow_api/seed.py": "8D59E51CE8825339FBBE47DF261669AE223D6C75A0C3DC52FFB16E510AB2D3FB",
+    "apps/api/src/resolveflow_api/workflow/agent_graph.py": "320A3687F3E9D5645BCF03D627A3475FD5F1DC1DB4802C10A3852A9A174D34BF",
+    "apps/api/tests/conftest.py": "E2DAC535FA2802B41AC5694B73758C5625B77CF92A11163D40541E9E0A8BF9EA",
+    "apps/api/tests/test_voice_lab.py": "E184CE5DEE2983943F5CEEBF4A0C110C966B1F312AD98D3A6684D43CFF9D090E",
+    "apps/web/src/App.test.tsx": "69ADE26E12ECEAC84A5A83814F827B220A9B400859F93415DBE82152634BD581",
+    "apps/web/src/console/Conversation.tsx": "C1B00F726A28FE37E1850E6C909EABAED1532ED25440E35D04FBAAF9497A2F95",
+    "apps/web/src/console/Store.tsx": "847DED5A0A03CA52F983393E04E70EBED49198D27E53BD489023ADB6324475F5",
+    "apps/web/src/console/api.ts": "2AA408E3E71204D8995951447CF4BD1BB3D8AB1F36169224BD8536B0434A69E2",
+    "compose.yaml": "EF1986C9C710831AD59821841B8600072C7EA7BADEA50C2BCBA6526B44391B46",
+    "docs/ARCHITECTURE.md": "BC909F2DE29803B3EA2AD9C3A3F90A8194A9230C390ED5F6CDD237B2221E1551",
+    "docs/STATUS.md": "2900906D49892B819A460DB500F93D956797FEF17A5DD7804E7FC49B4E7B43D0"
+  },
+  "tests": {
+    "api": {
+      "passed": 358,
+      "failed": 0,
+      "skipped": 0
+    },
+    "web": {
+      "passed": 34,
+      "failed": 0,
+      "skipped": 0
+    },
+    "speech": {
+      "passed": 16,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "checks": {
+    "api_ruff": true,
+    "api_format": true,
+    "api_mypy": true,
+    "speech_ruff": true,
+    "speech_format": true,
+    "frontend_lint": true,
+    "frontend_tsc": true,
+    "frontend_build": true,
+    "alembic_head": "20261230_0005",
+    "schema_drift": false
+  },
+  "local_http": {
+    "provider": "off",
+    "original_recall": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "E1_to_E8": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "complaint_detail": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "extension": {
+      "passed": 5,
+      "failed": 2,
+      "skipped": 0,
+      "answers": {
+        "callback": "You gave the name tomorrow. You gave order number 12345. It still needs verification.",
+        "negative": "You gave the name Ahmed. Please give just the correct order number so I can check it.",
+        "cost": [
+          "Ahmed",
+          "12345"
+        ],
+        "arStatus": [
+          "Ahmed",
+          "12345"
+        ],
+        "mixed": [
+          "Ahmed",
+          "54321"
+        ],
+        "quantity": [
+          "Ahmed",
+          "12345"
+        ],
+        "name": [
+          "Ahmed",
+          "12345"
+        ]
+      }
+    },
+    "output": "EN 3 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nAR 3 قلت إن اسمك أحمد. قلت إن رقم الطلب 12345. لسه محتاجين نتحقق منه.\nMIX 3 You gave the name أحمد. You gave order number 12345. It still needs verification.\nL10 10 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nL25 25 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nL50 50 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nL100 100 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nCORRECT 4 You gave the name Ahmed. You gave order number 54321. It still needs verification.\nLIMIT 18 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nPRESSURE 20 You gave the name Ahmed. You gave order number 12345. It still needs verification.\nstill PASS You gave the name Ahmed. You gave order number 12345. It still needs verification.\ndetail PASS إنت ذكرت speaker / تلف. قلت إن اسمك Ahmed. قلت إن رقم الطلب 12345. لسه محتاجين نتحقق منه.\nprice PASS You gave the name Ahmed. You gave order number 12345. It still needs verification.\nnegation PASS You gave the name Ahmed. You gave order number 54321. It still needs verification.\nar PASS You gave the name Ahmed. You gave order number 54321. It still needs verification.\narabicDigits PASS You gave the name Ahmed. You gave order number 54321. It still needs verification.\nstatus PASS You gave the name Ahmed. You gave order number 12345. It still needs verification.\nrename PASS You gave the name Mona. You gave order number 12345. It still needs verification.\nbare PASS You gave the name Ahmed. You gave order number 54321. It still needs verification.\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -> 20261125_0001, Create foundation metadata table.\nINFO  [alembic.runtime.migration] Running upgrade 20261125_0001 -> 20261215_0002, complaint domain schema\nINFO  [alembic.runtime.migration] Running upgrade 20261215_0002 -> 20261220_0003, customer accounts\nINFO  [alembic.runtime.migration] Running upgrade 20261220_0003 -> 20261230_0004, Bounded, expiring dialog state.\nINFO  [alembic.runtime.migration] Running upgrade 20261230_0004 -> 20261230_0005, Revocable local shop sessions, durable review scheduling.\nbaseline False 3.12.16 ServerVersion(major=17, minor=0, micro=12, releaselevel='final', serial=0) max 100000 max\nhandoff ESCALATED {'issue': {'issue_type': 'damaged', 'scope': 'order_line', 'sku': 'SKU-SPEAKER', 'claimed_quantity': 1}, 'prior_findings': [{'role': 'order_investigator', 'conflict': False, 'missing_evidence': False, 'recommendation': None}]}\nexpired snapshot inaccessible, retained until sweep, case still present"
+  },
+  "original_T01_T12_mixed_methods": {
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0
+  },
+  "restarts": "Container resolveflow-api-1 Restarting \n Container resolveflow-api-1 Started \n Container resolveflow-api-1 Running \n Container resolveflow-api-1 Waiting \n Container resolveflow-api-1 Healthy \nVerified two turns, model context, duplicate replay and live HTTP recovery.\r\nVerified synthetic conversation deletion.\r\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -> 20261125_0001, Create foundation metadata table.\nINFO  [alembic.runtime.migration] Running upgrade 20261125_0001 -> 20261215_0002, complaint domain schema\nINFO  [alembic.runtime.migration] Running upgrade 20261215_0002 -> 20261220_0003, customer accounts\nINFO  [alembic.runtime.migration] Running upgrade 20261220_0003 -> 20261230_0004, Bounded, expiring dialog state.\nINFO  [alembic.runtime.migration] Running upgrade 20261230_0004 -> 20261230_0005, Revocable local shop sessions, durable review scheduling.\n Container resolveflow-api-1 Restarting \n Container resolveflow-api-1 Started \n Container resolveflow-api-1 Running \n Container resolveflow-api-1 Waiting \n Container resolveflow-api-1 Healthy \npost-restart case and reply match ESCALATED revision 2\n Container resolveflow-db-1 Restarting \n Container resolveflow-db-1 Started \n Container resolveflow-db-1 Running \n Container resolveflow-db-1 Waiting \n Container resolveflow-db-1 Healthy \nPASS: name, reference, revision and verification disclaimer after database restart.\r\napi healthy\ndb healthy\nweb healthy\n{\"status\":\"ok\",\"service\":\"api\",\"checks\":{\"database\":\"up\"}}",
+  "blocked_or_not_run": [
+    "Hosted inference",
+    "Physical microphone and live staff handoff",
+    "External speech calls",
+    "Browser automation beyond DOM tests"
+  ],
+  "hosted_metrics": null,
+  "performance": {
+    "mode": "ASGI scripted, PostgreSQL",
+    "success": 273,
+    "failed": 0,
+    "stats_order": [
+      "count",
+      "mean_ms",
+      "median_ms",
+      "nearest_rank_p95_ms"
+    ],
+    "rss_unit": "MiB peak process",
+    "tiers": [
+      {
+        "users": 1,
+        "response": [
+          3,
+          26.63,
+          26.72,
+          28.79
+        ],
+        "sql": [
+          14,
+          1.09,
+          0.92,
+          1.73
+        ],
+        "transaction": [
+          5,
+          6.85,
+          5.06,
+          14.56
+        ],
+        "rss": 121.98
+      },
+      {
+        "users": 5,
+        "response": [
+          15,
+          68.91,
+          61.87,
+          115.39
+        ],
+        "sql": [
+          70,
+          5.03,
+          4.68,
+          9.88
+        ],
+        "transaction": [
+          25,
+          16.25,
+          10.39,
+          47.42
+        ],
+        "rss": 122.48
+      },
+      {
+        "users": 10,
+        "response": [
+          30,
+          269.15,
+          237.87,
+          463.37
+        ],
+        "sql": [
+          140,
+          20.74,
+          16.36,
+          53.16
+        ],
+        "transaction": [
+          50,
+          62.75,
+          46.89,
+          136.87
+        ],
+        "rss": 123.23
+      },
+      {
+        "users": 25,
+        "response": [
+          75,
+          521.69,
+          549.41,
+          738.93
+        ],
+        "sql": [
+          350,
+          27.71,
+          23.22,
+          59.05
+        ],
+        "transaction": [
+          125,
+          80.75,
+          58.95,
+          203.16
+        ],
+        "rss": 124.98
+      },
+      {
+        "users": 50,
+        "response": [
+          150,
+          754.82,
+          729.73,
+          1257.84
+        ],
+        "sql": [
+          700,
+          22.7,
+          20.63,
+          48.44
+        ],
+        "transaction": [
+          250,
+          66.34,
+          52.17,
+          150.15
+        ],
+        "rss": 127.23
+      },
+      {
+        "users": "pooled",
+        "response": [
+          273,
+          591.71,
+          585.54,
+          1115.12
+        ],
+        "sql": [
+          1274,
+          22.65,
+          20.01,
+          49.16
+        ],
+        "transaction": [
+          455,
+          66.5,
+          52.1,
+          187.03
+        ],
+        "rss": 127.23
+      }
+    ],
+    "probe_log": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -> 20261125_0001, Create foundation metadata table.\nINFO  [alembic.runtime.migration] Running upgrade 20261125_0001 -> 20261215_0002, complaint domain schema\nINFO  [alembic.runtime.migration] Running upgrade 20261215_0002 -> 20261220_0003, customer accounts\nINFO  [alembic.runtime.migration] Running upgrade 20261220_0003 -> 20261230_0004, Bounded, expiring dialog state.\nINFO  [alembic.runtime.migration] Running upgrade 20261230_0004 -> 20261230_0005, Revocable local shop sessions, durable review scheduling.\nbaseline False 3.12.16 ServerVersion(major=17, minor=0, micro=12, releaselevel='final', serial=0) max 100000 max\nEN writer lines/chars 2 75 input name/id True True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\nAR writer lines/chars 2 72 input name/id True True output name/id True True old12345 True reply قلت إن اسمك أحمد. قلت إن رقم الطلب 12345. لسه محتاجين نتحقق منه.\nMIX writer lines/chars 2 72 input name/id True True output name/id True True old12345 True reply You gave the name أحمد. You gave order number 12345. It still needs verification.\nL10 writer lines/chars 16 400 input name/id True True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\nL25 writer lines/chars 20 496 input name/id True True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\nL50 writer lines/chars 20 496 input name/id True True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\nL100 writer lines/chars 20 496 input name/id True True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\nCORRECT writer lines/chars 2 75 input name/id True False output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 54321. It still needs verification.\nLIMIT writer lines/chars 20 5389 input name/id True True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\nscope, wrong-owner delete, reset OK\nload 1 3 failed [] ms [26.63, 26.72, 28.79] db [3.78, 4.47, 4.74] peakMiB 121.98 seconds 0.081\nload 5 15 failed [] ms [68.91, 61.87, 115.39] db [10.82, 10.29, 18.16] peakMiB 122.48 seconds 0.223\nload 10 30 failed [] ms [269.15, 237.87, 463.37] db [56.28, 37.43, 202.63] peakMiB 123.23 seconds 0.925\nload 25 75 failed [] ms [521.69, 549.41, 738.93] db [63.23, 68.2, 117.91] peakMiB 124.98 seconds 1.73\nload 50 150 failed [] ms [754.82, 729.73, 1257.84] db [50.45, 49.78, 86.29] peakMiB 127.23 seconds 2.572\npooled 273 [591.71, 585.54, 1115.12] [51.91, 49.28, 97.03]\nsingle-order control You gave the name Ahmed. You gave order number 12345. {'order_number': 'ORD-12345', 'issue_type': None, 'line_number': 1, 'quantity': 1, 'human_requested': False, 'language': 'en'}\nunmatched numeric correction Which order is this about? Please give the order number. ORD-12345 (Bluetooth speaker) {'order_number': None, 'issue_type': None, 'line_number': None, 'quantity': None, 'human_requested': False, 'language': 'en'}\nprefixed correction Which order is this about? Please give the order number. ORD-12345 (Bluetooth speaker) {'order_number': None, 'issue_type': None, 'line_number': None, 'quantity': None, 'human_requested': False, 'language': 'en'}\nPRESSURE writer lines/chars 20 5353 input name/id False True output name/id True True old12345 True reply You gave the name Ahmed. You gave order number 12345. It still needs verification.\n"
+  },
+  "evaluation": {
+    "report_schema_version": 2,
+    "fixture_version": "resolveflow-text-v1",
+    "clock_utc": "2026-12-15T12:00:00+00:00",
+    "random_seed": 20261216,
+    "model": "offline-rule-double-v1",
+    "model_kind": "offline_test_double",
+    "policy_version": "resolveflow-demo-draft-v1",
+    "voice_metrics": null,
+    "speech_accuracy": null,
+    "summary": {
+      "fixed": {
+        "trials": 42,
+        "exact_matches": 42,
+        "matched_checks": 504,
+        "total_scored_checks": 504,
+        "correct_escalation_decisions": 42,
+        "duplicate_actions_or_cases": 0,
+        "policy_violations": 0,
+        "errors": 0,
+        "model_calls": 0,
+        "tool_calls_in_findings": 0,
+        "completion_ms": {
+          "mean": 321.86,
+          "median": 331.18,
+          "stdev": 170.79
+        }
+      },
+      "adaptive": {
+        "trials": 42,
+        "exact_matches": 42,
+        "matched_checks": 504,
+        "total_scored_checks": 504,
+        "correct_escalation_decisions": 42,
+        "duplicate_actions_or_cases": 0,
+        "policy_violations": 0,
+        "errors": 0,
+        "model_calls": 238,
+        "tool_calls_in_findings": 86,
+        "completion_ms": {
+          "mean": 794.38,
+          "median": 762.21,
+          "stdev": 258.96
+        }
+      }
+    },
+    "trials": [
+      {
+        "scenario": "before_promise",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 1021.26,
+        "phase_ms": {
+          "intake": 192.34,
+          "review": 784.8,
+          "agreement": 44.05,
+          "execution": 0.01
+        },
+        "model_calls": 6,
+        "tool_calls": 2,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "WITHIN_DELIVERY_PROMISE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "before_promise",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 161.41,
+        "phase_ms": {
+          "intake": 119.19,
+          "review": 0,
+          "agreement": 42.18,
+          "execution": 0.01
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "WITHIN_DELIVERY_PROMISE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_replacement",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 1274.4,
+        "phase_ms": {
+          "intake": 408.39,
+          "review": 611.09,
+          "agreement": 63.53,
+          "execution": 191.33
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 2,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_replacement",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 399.42,
+        "phase_ms": {
+          "intake": 110.87,
+          "review": 0,
+          "agreement": 56.22,
+          "execution": 232.29
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 2,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "wrong_item_no_evidence",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 167.09,
+        "phase_ms": {
+          "intake": 120.05,
+          "review": 0,
+          "agreement": 47.01,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "wrong_item_no_evidence",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 448.44,
+        "phase_ms": {
+          "intake": 108.27,
+          "review": 300.04,
+          "agreement": 40.11,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_14",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 777.55,
+        "phase_ms": {
+          "intake": 145.07,
+          "review": 444.47,
+          "agreement": 57.71,
+          "execution": 130.26
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_14",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 397.99,
+        "phase_ms": {
+          "intake": 149.28,
+          "review": 0,
+          "agreement": 78.58,
+          "execution": 170.09
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_15",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 581.48,
+        "phase_ms": {
+          "intake": 146.46,
+          "review": 377.29,
+          "agreement": 57.68,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_15",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 156.33,
+        "phase_ms": {
+          "intake": 115.07,
+          "review": 0,
+          "agreement": 41.23,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "uncertain_refund",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 395.69,
+        "phase_ms": {
+          "intake": 112.69,
+          "review": 0,
+          "agreement": 66.14,
+          "execution": 216.79
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "uncertain_refund",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 1035.86,
+        "phase_ms": {
+          "intake": 111.32,
+          "review": 506.41,
+          "agreement": 94.4,
+          "execution": 323.64
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "human_request",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 466.58,
+        "phase_ms": {
+          "intake": 87.84,
+          "review": 334.82,
+          "agreement": 43.88,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": null,
+        "escalation": "HUMAN_REQUESTED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "human_request",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 257.1,
+        "phase_ms": {
+          "intake": 79.98,
+          "review": 0,
+          "agreement": 177.06,
+          "execution": 0.01
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": null,
+        "escalation": "HUMAN_REQUESTED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_replacement",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 457.31,
+        "phase_ms": {
+          "intake": 214.85,
+          "review": 0,
+          "agreement": 70.07,
+          "execution": 172.34
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_replacement",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 1038.27,
+        "phase_ms": {
+          "intake": 127.9,
+          "review": 687.63,
+          "agreement": 63.87,
+          "execution": 158.83
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_refund",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 787.6,
+        "phase_ms": {
+          "intake": 116,
+          "review": 447.8,
+          "agreement": 62.36,
+          "execution": 161.38
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_refund",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 333.04,
+        "phase_ms": {
+          "intake": 120.11,
+          "review": 0,
+          "agreement": 66.8,
+          "execution": 146.11
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "late_fee",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 742.28,
+        "phase_ms": {
+          "intake": 124.07,
+          "review": 415.6,
+          "agreement": 70.46,
+          "execution": 132.09
+        },
+        "model_calls": 6,
+        "tool_calls": 2,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "LATE_FEE_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 5000,
+          "ledger_refunded_minor": 5000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "late_fee",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 430.22,
+        "phase_ms": {
+          "intake": 155.48,
+          "review": 0,
+          "agreement": 89.68,
+          "execution": 185.01
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "LATE_FEE_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 5000,
+          "ledger_refunded_minor": 5000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "duplicate_complaint",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 1035.08,
+        "phase_ms": {
+          "intake": 147.47,
+          "review": 662.43,
+          "agreement": 85.8,
+          "execution": 139.33
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "duplicate_complaint",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 387.96,
+        "phase_ms": {
+          "intake": 216.11,
+          "review": 0,
+          "agreement": 56.4,
+          "execution": 115.41
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "outside_window",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 142.02,
+        "phase_ms": {
+          "intake": 101.22,
+          "review": 0,
+          "agreement": 40.77,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "outside_window",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 477.3,
+        "phase_ms": {
+          "intake": 98.75,
+          "review": 311.83,
+          "agreement": 66.68,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_refund",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 385.58,
+        "phase_ms": {
+          "intake": 127.06,
+          "review": 0,
+          "agreement": 80.37,
+          "execution": 178.11
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_refund",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 869.14,
+        "phase_ms": {
+          "intake": 132.72,
+          "review": 526.13,
+          "agreement": 85.82,
+          "execution": 124.42
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "shipment_compensation",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 329.31,
+        "phase_ms": {
+          "intake": 109.09,
+          "review": 0,
+          "agreement": 67.96,
+          "execution": 152.22
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": "REPLACEMENT_ABORTED_STOCK_RELEASED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 1,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "shipment_compensation",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 1164.13,
+        "phase_ms": {
+          "intake": 149.25,
+          "review": 732.92,
+          "agreement": 85.65,
+          "execution": 196.26
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": "REPLACEMENT_ABORTED_STOCK_RELEASED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 1,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_refund",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 426.94,
+        "phase_ms": {
+          "intake": 106.12,
+          "review": 0,
+          "agreement": 73.97,
+          "execution": 246.79
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_refund",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 665,
+        "phase_ms": {
+          "intake": 113.76,
+          "review": 383.64,
+          "agreement": 53.55,
+          "execution": 114.02
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "low_stock",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 852.22,
+        "phase_ms": {
+          "intake": 179.46,
+          "review": 469.84,
+          "agreement": 77.47,
+          "execution": 125.4
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 1,
+          "reserved": 1
+        },
+        "error": null
+      },
+      {
+        "scenario": "low_stock",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 439.63,
+        "phase_ms": {
+          "intake": 158.63,
+          "review": 0,
+          "agreement": 158.16,
+          "execution": 122.79
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 1,
+          "reserved": 1
+        },
+        "error": null
+      },
+      {
+        "scenario": "uncertain_refund",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 897.94,
+        "phase_ms": {
+          "intake": 114.18,
+          "review": 490.87,
+          "agreement": 91.76,
+          "execution": 201.08
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "uncertain_refund",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 722.14,
+        "phase_ms": {
+          "intake": 276.5,
+          "review": 0,
+          "agreement": 177.16,
+          "execution": 268.42
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_no_evidence",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 483,
+        "phase_ms": {
+          "intake": 152.26,
+          "review": 286.43,
+          "agreement": 44.27,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_no_evidence",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 217.08,
+        "phase_ms": {
+          "intake": 153.28,
+          "review": 0,
+          "agreement": 63.77,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "over_limit",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 153.8,
+        "phase_ms": {
+          "intake": 106.64,
+          "review": 0,
+          "agreement": 47.13,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OVER_AUTOMATED_LIMIT",
+        "escalation": "OVER_AUTOMATED_LIMIT",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "over_limit",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 570.17,
+        "phase_ms": {
+          "intake": 140.82,
+          "review": 376.02,
+          "agreement": 53.3,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OVER_AUTOMATED_LIMIT",
+        "escalation": "OVER_AUTOMATED_LIMIT",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_conflict",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 340.83,
+        "phase_ms": {
+          "intake": 255.97,
+          "review": 0,
+          "agreement": 84.82,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "CONFLICTING_EVIDENCE",
+        "escalation": "CONFLICTING_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_conflict",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 746.88,
+        "phase_ms": {
+          "intake": 200.51,
+          "review": 510.63,
+          "agreement": 35.68,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "CONFLICTING_EVIDENCE",
+        "escalation": "CONFLICTING_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_14",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 394.39,
+        "phase_ms": {
+          "intake": 140.11,
+          "review": 0,
+          "agreement": 81.27,
+          "execution": 172.97
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_14",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 1284.29,
+        "phase_ms": {
+          "intake": 167.87,
+          "review": 900.73,
+          "agreement": 53.09,
+          "execution": 162.55
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_replacement",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 798.46,
+        "phase_ms": {
+          "intake": 277.68,
+          "review": 0,
+          "agreement": 150.95,
+          "execution": 369.69
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_replacement",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 985.78,
+        "phase_ms": {
+          "intake": 95.67,
+          "review": 403.57,
+          "agreement": 77.64,
+          "execution": 408.84
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_unconfirmed_address",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 953.84,
+        "phase_ms": {
+          "intake": 100.4,
+          "review": 746.36,
+          "agreement": 107.01,
+          "execution": 0.01
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "ADDRESS_UNVERIFIED",
+        "escalation": "ADDRESS_UNVERIFIED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_unconfirmed_address",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 192.22,
+        "phase_ms": {
+          "intake": 91.59,
+          "review": 0,
+          "agreement": 100.58,
+          "execution": 0.01
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "ADDRESS_UNVERIFIED",
+        "escalation": "ADDRESS_UNVERIFIED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_15",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 517.39,
+        "phase_ms": {
+          "intake": 125.85,
+          "review": 350.74,
+          "agreement": 40.77,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_day_15",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 364.89,
+        "phase_ms": {
+          "intake": 254.48,
+          "review": 0,
+          "agreement": 110.36,
+          "execution": 0.01
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "shipment_compensation",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 526.01,
+        "phase_ms": {
+          "intake": 98.65,
+          "review": 0,
+          "agreement": 61.7,
+          "execution": 365.63
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": "REPLACEMENT_ABORTED_STOCK_RELEASED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 1,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "shipment_compensation",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 1304.83,
+        "phase_ms": {
+          "intake": 122.06,
+          "review": 797.9,
+          "agreement": 146.74,
+          "execution": 238.06
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": "REPLACEMENT_ABORTED_STOCK_RELEASED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 1,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_no_evidence",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 533.31,
+        "phase_ms": {
+          "intake": 105.35,
+          "review": 369.31,
+          "agreement": 58.61,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damage_no_evidence",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 130.22,
+        "phase_ms": {
+          "intake": 87.52,
+          "review": 0,
+          "agreement": 42.66,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "over_limit",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 117.51,
+        "phase_ms": {
+          "intake": 83.15,
+          "review": 0,
+          "agreement": 34.34,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OVER_AUTOMATED_LIMIT",
+        "escalation": "OVER_AUTOMATED_LIMIT",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "over_limit",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 361.63,
+        "phase_ms": {
+          "intake": 84.01,
+          "review": 242.93,
+          "agreement": 34.66,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OVER_AUTOMATED_LIMIT",
+        "escalation": "OVER_AUTOMATED_LIMIT",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "late_fee",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 250.23,
+        "phase_ms": {
+          "intake": 94.17,
+          "review": 0,
+          "agreement": 57.06,
+          "execution": 98.98
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "LATE_FEE_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 5000,
+          "ledger_refunded_minor": 5000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "late_fee",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 885.71,
+        "phase_ms": {
+          "intake": 154.69,
+          "review": 474.08,
+          "agreement": 76,
+          "execution": 180.88
+        },
+        "model_calls": 6,
+        "tool_calls": 2,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "LATE_FEE_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 5000,
+          "ledger_refunded_minor": 5000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_conflict",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 124.08,
+        "phase_ms": {
+          "intake": 87.74,
+          "review": 0,
+          "agreement": 36.32,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "CONFLICTING_EVIDENCE",
+        "escalation": "CONFLICTING_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_conflict",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 455.73,
+        "phase_ms": {
+          "intake": 114.47,
+          "review": 297.87,
+          "agreement": 43.34,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "CONFLICTING_EVIDENCE",
+        "escalation": "CONFLICTING_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 3,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "duplicate_complaint",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 1228.52,
+        "phase_ms": {
+          "intake": 226.19,
+          "review": 712.76,
+          "agreement": 60.19,
+          "execution": 229.34
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "duplicate_complaint",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 558.1,
+        "phase_ms": {
+          "intake": 220.56,
+          "review": 0,
+          "agreement": 135.4,
+          "execution": 202.1
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "human_request",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 499.08,
+        "phase_ms": {
+          "intake": 65.7,
+          "review": 371.16,
+          "agreement": 62.17,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": null,
+        "escalation": "HUMAN_REQUESTED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "human_request",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 166.35,
+        "phase_ms": {
+          "intake": 100.79,
+          "review": 0,
+          "agreement": 65.53,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": null,
+        "escalation": "HUMAN_REQUESTED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_parcel",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 1023.58,
+        "phase_ms": {
+          "intake": 208.52,
+          "review": 560.89,
+          "agreement": 109.59,
+          "execution": 144.53
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 60000,
+          "ledger_refunded_minor": 60000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_parcel",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 396.28,
+        "phase_ms": {
+          "intake": 120.1,
+          "review": 0,
+          "agreement": 66.11,
+          "execution": 210.03
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 60000,
+          "ledger_refunded_minor": 60000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_refund",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 443.26,
+        "phase_ms": {
+          "intake": 101.8,
+          "review": 0,
+          "agreement": 92.71,
+          "execution": 248.68
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "damaged_refund",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 1041.61,
+        "phase_ms": {
+          "intake": 137.98,
+          "review": 578.03,
+          "agreement": 179.59,
+          "execution": 145.9
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 150000,
+          "ledger_refunded_minor": 150000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "wrong_item_no_evidence",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 536.95,
+        "phase_ms": {
+          "intake": 98.32,
+          "review": 375.11,
+          "agreement": 63.48,
+          "execution": 0.01
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "wrong_item_no_evidence",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 201.45,
+        "phase_ms": {
+          "intake": 137.69,
+          "review": 0,
+          "agreement": 63.69,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "INSUFFICIENT_EVIDENCE",
+        "escalation": "INSUFFICIENT_EVIDENCE",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "low_stock",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 610.94,
+        "phase_ms": {
+          "intake": 235.04,
+          "review": 0,
+          "agreement": 130.83,
+          "execution": 245.01
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 1,
+          "reserved": 1
+        },
+        "error": null
+      },
+      {
+        "scenario": "low_stock",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 736.04,
+        "phase_ms": {
+          "intake": 118.34,
+          "review": 393.39,
+          "agreement": 58.42,
+          "execution": 165.83
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 90000,
+          "ledger_refunded_minor": 90000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 1,
+          "reserved": 1
+        },
+        "error": null
+      },
+      {
+        "scenario": "stale_tracking",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 134.94,
+        "phase_ms": {
+          "intake": 95.31,
+          "review": 0,
+          "agreement": 39.59,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "DELIVERY_EVIDENCE_REQUIRED",
+        "escalation": "DELIVERY_EVIDENCE_REQUIRED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "stale_tracking",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 689.76,
+        "phase_ms": {
+          "intake": 108.56,
+          "review": 522.99,
+          "agreement": 58.17,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "DELIVERY_EVIDENCE_REQUIRED",
+        "escalation": "DELIVERY_EVIDENCE_REQUIRED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "stale_tracking",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 660.19,
+        "phase_ms": {
+          "intake": 175.79,
+          "review": 423.07,
+          "agreement": 61.27,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "DELIVERY_EVIDENCE_REQUIRED",
+        "escalation": "DELIVERY_EVIDENCE_REQUIRED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "stale_tracking",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 136.42,
+        "phase_ms": {
+          "intake": 93.43,
+          "review": 0,
+          "agreement": 42.96,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "DELIVERY_EVIDENCE_REQUIRED",
+        "escalation": "DELIVERY_EVIDENCE_REQUIRED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_parcel",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 726.09,
+        "phase_ms": {
+          "intake": 117.08,
+          "review": 411.42,
+          "agreement": 60.42,
+          "execution": 137.13
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 60000,
+          "ledger_refunded_minor": 60000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_parcel",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 291.44,
+        "phase_ms": {
+          "intake": 102.93,
+          "review": 0,
+          "agreement": 56.99,
+          "execution": 131.47
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 60000,
+          "ledger_refunded_minor": 60000,
+          "refund_count": 1,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_unconfirmed_address",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 144.64,
+        "phase_ms": {
+          "intake": 105.65,
+          "review": 0,
+          "agreement": 38.97,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "ADDRESS_UNVERIFIED",
+        "escalation": "ADDRESS_UNVERIFIED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "lost_unconfirmed_address",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 832.36,
+        "phase_ms": {
+          "intake": 150.46,
+          "review": 643.38,
+          "agreement": 38.49,
+          "execution": 0
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "ADDRESS_UNVERIFIED",
+        "escalation": "ADDRESS_UNVERIFIED",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "outside_window",
+        "language": "en",
+        "mode": "adaptive",
+        "elapsed_ms": 586.49,
+        "phase_ms": {
+          "intake": 112.13,
+          "review": 412.38,
+          "agreement": 61.9,
+          "execution": 0.01
+        },
+        "model_calls": 3,
+        "tool_calls": 1,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "outside_window",
+        "language": "en",
+        "mode": "fixed",
+        "elapsed_ms": 174.06,
+        "phase_ms": {
+          "intake": 137.88,
+          "review": 0,
+          "agreement": 36.16,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "ESCALATED",
+        "decision": "OUTSIDE_WINDOW",
+        "escalation": "OUTSIDE_WINDOW",
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 5,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "before_promise",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 151.48,
+        "phase_ms": {
+          "intake": 109.92,
+          "review": 0,
+          "agreement": 41.54,
+          "execution": 0
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "WITHIN_DELIVERY_PROMISE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "before_promise",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 655.05,
+        "phase_ms": {
+          "intake": 154.78,
+          "review": 442.85,
+          "agreement": 57.37,
+          "execution": 0
+        },
+        "model_calls": 6,
+        "tool_calls": 2,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "WITHIN_DELIVERY_PROMISE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 0,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 4,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_replacement",
+        "language": "ar",
+        "mode": "fixed",
+        "elapsed_ms": 509.65,
+        "phase_ms": {
+          "intake": 170.57,
+          "review": 0,
+          "agreement": 95.9,
+          "execution": 243.13
+        },
+        "model_calls": 0,
+        "tool_calls": 0,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 2,
+          "reserved": 0
+        },
+        "error": null
+      },
+      {
+        "scenario": "missing_replacement",
+        "language": "ar",
+        "mode": "adaptive",
+        "elapsed_ms": 931.05,
+        "phase_ms": {
+          "intake": 123.45,
+          "review": 508.6,
+          "agreement": 94.57,
+          "execution": 204.39
+        },
+        "model_calls": 8,
+        "tool_calls": 3,
+        "score": {
+          "matched_checks": 12,
+          "total_checks": 12,
+          "mismatches": [],
+          "violations": [],
+          "duplicates": 0,
+          "correct_escalation": true
+        },
+        "state": "RESOLVED",
+        "decision": "REMEDY_ELIGIBLE",
+        "escalation": null,
+        "business": {
+          "refunded_minor": 0,
+          "ledger_refunded_minor": 0,
+          "refund_count": 0,
+          "shipment_count": 1,
+          "released_reservations": 0,
+          "active_reservations": 0,
+          "on_hand": 2,
+          "reserved": 0
+        },
+        "error": null
+      }
+    ]
+  },
+  "commands": [
+    "docker compose ps --format \"{{.Service}} {{.Health}}\"; docker compose exec -T api alembic current; docker compose exec -T api alembic check; docker compose run --rm --no-deps -T -e AGENTS_PROVIDER=off -e AZURE_SPEECH_KEY= -e AZURE_SPEECH_REGION= -e ELEVENLABS_API_KEY= -e ANTHROPIC_API_KEY= api sh -c ' ruff check . && ruff format --check . &&  pytest -ra --tb=short --disable-warnings && mypy src'; $src=(Resolve-Path apps/asr).Path; docker compose run --rm -T --no-deps -v \"${src}:/speech:ro\" -e PYTHONPATH=/speech/src api sh -c 'cd /speech && python -m pip install --quiet --disable-pip-version-check numpy num2words && pytest -p no:cacheprovider && ruff check --no-cache . && ruff format --check --no-cache .'",
+    "docker compose exec -T web sh -c 'npm run lint && npm run typecheck && npm test && npm run build' 2>&1 | Select-String 'passed|built in|failed|error|warning'; \"web exit $LASTEXITCODE\"; $probe=Get-ChildItem docs/reviews -Filter 'live*.mjs' | Select-Object -First 1; node $probe.FullName; node docs/reviews/final-recall-check.mjs; $OutputEncoding=[System.Text.UTF8Encoding]::new($false); Get-Content -Raw -Encoding UTF8 docs/reviews/memory_probe.py | docker compose exec -T -e QA_HANDOFF=1 -e AZURE_SPEECH_KEY= -e ELEVENLABS_API_KEY= -e ANTHROPIC_API_KEY= api python -",
+    "$OutputEncoding=[System.Text.UTF8Encoding]::new($false)\n$source=(Get-Content -Raw -Encoding UTF8 docs/reviews/final-recall-check.mjs).Replace(\"`r\",\"\")\n$cases=@'\n  ['callback','Please call me tomorrow.','Ahmed','12345'],\n  ['negative','Order 12345 is wrong, use 54321.','Ahmed','54321'],\n  ['cost','I meant 2500 Egyptian pounds.','Ahmed','12345'],\n  ['arStatus','أنا لسه مستني الطلب','Ahmed','12345'],\n  ['mixed','قصدي order 54321 مش 12345','Ahmed','54321'],\n  ['quantity','I paid 54321 for 3 items.','Ahmed','12345'],\n  ['name','My name is not Mona.','Ahmed','12345'],\n'@\n($source.Substring(0,$source.IndexOf(\"  ['still'\"))+$cases+$source.Substring($source.IndexOf(\"]\"+[char]10+\"for(\"))).Replace('assert.ok(ok, label)','if(!ok) process.exitCode=1') | node --input-type=module; docker compose exec -T api python -c \"import os; print(os.getenv('AGENTS_PROVIDER'),{k:bool(os.getenv(k)) for k in ['ANTHROPIC_API_KEY','ASR_URL','TTS_URL','ELEVENLABS_API_KEY','AZURE_SPEECH_KEY','STAFF_TOKEN']})\"",
+    "docker compose exec -T api python -m resolveflow_api.evaluation --output /tmp/independent_qa_1231.json; \"eval exit $LASTEXITCODE\"; docker compose exec -T api python -c \"import json; d=json.load(open('/tmp/independent_qa_1231.json')); print(d['trials'][0]); del d['trials']; print(json.dumps(d))\"",
+    "docker compose exec -T api cat /tmp/independent_qa_1231.json",
+    "$OutputEncoding=[System.Text.UTF8Encoding]::new($false)\n$src=Get-Content -Raw -Encoding UTF8 docs/reviews/memory_probe.py\n$events=@'\nfrom sqlalchemy import event\nfrom contextvars import ContextVar\ncapture=ContextVar(\"capture\",default=None)\n@event.listens_for(engine.sync_engine,\"before_cursor_execute\")\ndef before(conn, cursor, stmt, params, ctx, many):\n    ctx.qa_start=clock()\n@event.listens_for(engine.sync_engine,\"after_cursor_execute\")\ndef after(conn, cursor, stmt, params, ctx, many):\n    if capture.get() is not None:\n        capture.get()[0].append(round((clock()-ctx.qa_start)*1000,4))\n@event.listens_for(engine.sync_engine,\"begin\")\ndef begin(conn):\n    conn.info[\"qa_tx\"]=clock()\n@event.listens_for(engine.sync_engine,\"commit\")\n@event.listens_for(engine.sync_engine,\"rollback\")\ndef end(conn):\n    if capture.get() is not None:\n        capture.get()[1].append(round((clock()-conn.info[\"qa_tx\"])*1000,4))\n'@\n$sample=@'\n                elapsed=(clock()-start)*1000\n                latencies.append(elapsed)\n                print(\"RAW\",json.dumps([n,i,j+1,round(elapsed,4),resource.getrusage(0).ru_maxrss/1024,*capture.get()]))\n'@\n$src.Replace('class Probe:', $events+\"`nclass Probe:\").Replace('                start = clock()', \"                capture.set([[],[]])`n                start = clock()\").Replace('                latencies.append((clock()-start)*1000)', $sample) | docker compose exec -T -e AZURE_SPEECH_KEY= -e ELEVENLABS_API_KEY= -e ANTHROPIC_API_KEY= api python -",
+    "$ErrorActionPreference='Stop'; ./scripts/check-conversation.ps1 -RestartApi; ./docs/reviews/case-restart.ps1; & (Get-ChildItem docs/reviews -Filter 'database-restart*.ps1' | Select-Object -First 1).FullName; docker compose ps --format \"{{.Service}} {{.Health}}\"; (Invoke-WebRequest -UseBasicParsing http://localhost:5173/api/health/ready).Content"
+  ]
+}

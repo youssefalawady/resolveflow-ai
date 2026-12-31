@@ -102,10 +102,13 @@ async def test_without_a_clear_voice_an_earlier_one_is_kept(
 ) -> None:
     async with client() as http:
         _, number = await shop_order(http, "منى")
-        phone.agents_on({CALLER: [details("منى", number.removeprefix("ORD-"), "السماعة مكسورة")]})
+        digits = number.removeprefix("ORD-")
+        found = details("منى", digits, "السماعة مكسورة")
+        phone.agents_on({CALLER: [details("منى", None, None), found]})
         state = (await http.post("/calls/start")).json()["state"]
-        state |= {"caller_name": "منى", "voice": "female"}
-        turn = await say(http, state, f"أنا منى، {number}")
+        body = {"state": state, "text": "أنا منى", "voice": "female"}
+        state = (await http.post("/calls/turn", json=body)).json()["state"]
+        turn = await say(http, state, f"السماعة مكسورة، {number}")
     assert "صاحبة الأوردر" in turn["say"] and "طلبتيها" in turn["say"]
 
 
@@ -441,9 +444,40 @@ async def test_a_question_cannot_be_skipped_and_a_model_failure_costs_no_try(
         again = await say(http, turn["state"], "سماعة")
         assert again["say"] == turn["say"] and again["state"]["check"] == turn["state"]["check"]
         skipped = turn["state"]["check"].replace("/items/", "/paid/")
+        # The server keeps the question it reached: what the client sends in its place is ignored.
         for forged in (skipped, None, "x"):
-            reply = await say(http, {**turn["state"], "check": forged}, "ألف وخمسمية")
-            assert reply["state"]["stage"] == "identify" and reply["state"]["caller"] is None
+            again = await say(http, {**again["state"], "check": forged}, "ألف وخمسمية")
+            assert again["say"] == turn["say"] and again["state"]["caller"] is None
+            assert again["state"]["check"] == turn["state"]["check"]
+
+
+async def test_a_registered_customer_can_phone_in_and_their_answers_are_not_stored(
+    phone: Harness,
+) -> None:
+    async with client() as shop, client() as line:  # the phone line has no sign-in cookie
+        me = {"name": "منى", "password": "only-for-tests", "mobile": "01012345678"}
+        ref = (await shop.post("/demo/accounts", json=me)).json()["customer_ref"]
+        made = await shop.post(
+            "/demo/orders",
+            json={"items": [{"sku": "SKU-SPEAKER", "quantity": 1}], "scenario": "damaged"},
+            headers={"X-Demo-Customer-Ref": ref},
+        )
+        number = made.json()["order_number"]
+        phone.agents_on(
+            {
+                CALLER: [details("منى", number.removeprefix("ORD-"), "السماعة مكسورة")],
+                OWNER: [bought((SPEAKER, 1)), paid(1550)],
+                INTAKE: [draft(number, "damaged")],
+            }
+        )
+        turn = (await line.post("/calls/start")).json()
+        for text in (f"أنا منى، السماعة مكسورة، {number}", "سماعة واحدة", "5678", "1550"):
+            turn = await say(line, turn["state"], text)
+        # Bare numbers here are answers, never a new order number.
+        assert turn["state"]["stage"] == "confirm" and turn["state"]["caller"]
+        assert "5678" not in json.dumps(turn["state"]) and "1550" not in json.dumps(turn["state"])
+        denied = await line.get("/demo/owner-details", headers={"X-Demo-Customer-Ref": ref})
+        assert denied.status_code == 401
 
 
 async def test_a_call_cannot_skip_or_forge_the_check(
