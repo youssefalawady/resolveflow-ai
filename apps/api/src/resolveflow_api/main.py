@@ -62,6 +62,10 @@ async def maintenance() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    try:
+        complaints.agent_workflow()  # loads the model's library now, not during the first call
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Agents are not ready: %s", type(exc).__name__)
     job = asyncio.create_task(maintenance())
     try:
         yield

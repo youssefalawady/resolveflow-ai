@@ -2,6 +2,14 @@
 
 Last updated: **31 December 2026**
 
+## Quick first reply on a call (31 December)
+
+- The first reply of a call sometimes took about 20 s. The time went into speech recognition after a
+  long idle time: the GPU slows down and Windows can move the model out of its memory.
+- Jais now listens to a second of noise every 45 s while idle (`ASR_AWAKE_SECONDS`, 0 is off), and
+  starting a call wakes it once more while the greeting plays. The API loads the Claude library when
+  it starts, which took 2 s of the first call.
+
 ## Conversation memory joined with the phone line (31 December)
 
 - `fix/conversation-memory` was merged on top of the phone line and owner check. The database now
