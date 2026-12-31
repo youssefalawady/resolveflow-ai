@@ -3,6 +3,7 @@
 from typing import Any
 
 import anthropic
+import httpx2 as httpx
 
 from resolveflow_api.agents.llm import (
     InvalidModelOutput,
@@ -21,7 +22,13 @@ def make_client(*, timeout_seconds: float = 30.0) -> anthropic.AsyncAnthropic:
 
     The SDK's own retries are off: `StructuredLLM` owns the retry budget, so retries do not stack.
     """
-    return anthropic.AsyncAnthropic(max_retries=0, timeout=timeout_seconds)
+    # On a call the next request comes 5 to 20 s later: keep the connection open for it.
+    limits = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=120)
+    return anthropic.AsyncAnthropic(
+        max_retries=0,
+        timeout=timeout_seconds,
+        http_client=anthropic.DefaultAsyncHttpxClient(limits=limits),
+    )
 
 
 class AnthropicModel:
@@ -32,6 +39,7 @@ class AnthropicModel:
         model: str = DEFAULT_MODEL,
         effort: str = "medium",
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        think_first: bool = True,
     ) -> None:
         if not model.strip():
             raise ValueError("A model id is required.")
@@ -43,14 +51,24 @@ class AnthropicModel:
         self._model = model
         self._effort = effort
         self._max_tokens = max_tokens
+        # "between_tools" answers without thinking first: sooner, for simple reading and wording.
+        self._thinking = {} if think_first else {"thinking": {"type": "between_tools"}}
 
     async def complete(self, request: ModelRequest) -> str:
         try:
             response = await self._client.messages.create(
                 model=self._model,
                 max_tokens=self._max_tokens,
-                system=request.instructions,
+                # The rules are long and the same every turn: cached, the answer starts sooner.
+                system=[
+                    {
+                        "type": "text",
+                        "text": request.instructions,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
                 messages=[{"role": "user", "content": request.input_text}],
+                **self._thinking,
                 output_config={
                     "effort": self._effort,
                     "format": {

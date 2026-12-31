@@ -37,5 +37,5 @@ export function since(iso: string): string {
     const minutes = Math.round(seconds / 60)
     return t(`${minutes}m ago`, `من ${minutes} دقيقة`)
   }
-  return new Date(iso).toLocaleString(locale())
+  return new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
 }

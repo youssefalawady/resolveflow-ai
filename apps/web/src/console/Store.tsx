@@ -1,6 +1,8 @@
+import { Headphones, Minus, Plus, ShoppingCart, UserRound, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { AccountForm } from './AccountForm'
+import { OwnerDetails } from './OwnerDetails'
 import {
   catalog,
   loadCart,
@@ -8,6 +10,7 @@ import {
   loadScenario,
   myComplaints,
   myOrders,
+  ownerDetailsSaved,
   placeOrder,
   saveCart,
   saveProfile,
@@ -18,15 +21,11 @@ import {
   type ShopOrder,
 } from './api'
 import { Conversation } from './Conversation'
-import { DELIVERIES, direction, label, language, product as productName, t } from './language'
+import { icon } from './icon'
+import { DELIVERIES, direction, label, language, product as productName, t, times } from './language'
 import { LanguageButton } from './LanguageButton'
-
-const PICTURES: [RegExp, string][] = [
-  [/KETTLE-PRO/, '♨️'],
-  [/KETTLE/, '🫖'],
-  [/LAMP/, '💡'],
-  [/SPEAKER/, '🔊'],
-]
+import { Mark, OrderTag } from './OrderTag'
+import { ProductPicture } from './ProductPicture'
 
 const DELIVERY_FEE_MINOR = 5000
 const MOST_OF_ONE = 5 // the API's limit for one product
@@ -43,7 +42,7 @@ function complaintStatus(complaint: MyComplaint): string {
     return complaint.with_staff
       ? t('a staff member is on it now', 'موظف بيتابعها دلوقتي')
       : t('waiting for a staff member', 'مستنية موظف يستلمها')
-  if (complaint.state === 'AWAITING_AGREEMENT') 
+  if (complaint.state === 'AWAITING_AGREEMENT')
     return t('waiting for you to pick a solution', 'مستنيين اختيارك للحل')
   if (complaint.state === 'RESOLVED') return t('solved', 'اتحلّت')
   return t('being reviewed', 'بنراجعها')
@@ -60,17 +59,17 @@ function Stepper({
 }) {
   return (
     <span className="stepper">
+      <button type="button" aria-label={`${t('One less', 'قلّل')} ${name}`} onClick={() => onChange(count - 1)}>
+        <Minus {...icon} />
+      </button>
+      <b>{count}</b>
       <button
         type="button"
         aria-label={`${t('One more', 'زوّد')} ${name}`}
         disabled={count >= MOST_OF_ONE}
         onClick={() => onChange(count + 1)}
       >
-        +
-      </button>
-      <b>{count}</b>
-      <button type="button" aria-label={`${t('One less', 'قلّل')} ${name}`} onClick={() => onChange(count - 1)}>
-        −
+        <Plus {...icon} />
       </button>
     </span>
   )
@@ -79,7 +78,8 @@ function Stepper({
 /** The customer's page: products, their orders, and a round button that opens the assistant. */
 export function Store() {
   const [profile, setProfile] = useState<Profile | null>(loadProfile)
-  const [entering, setEntering] = useState(false)
+  const [ownerSaved, setOwnerSaved] = useState<boolean | null>(null)
+  const [entering, setEntering] = useState<false | 'account' | 'order'>(false)
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<Cart>(loadCart)
   const [cartOpen, setCartOpen] = useState(false)
@@ -94,6 +94,18 @@ export function Store() {
       .then(setProducts)
       .catch(() => setNote({ good: false, text: t('The store is not available now. Try again soon.', 'المتجر مش متاح دلوقتي. جرّب بعد شوية.') }))
   }, [])
+
+  useEffect(() => {
+    if (!profile) return
+    let alive = true
+    void ownerDetailsSaved()
+      .then((saved) => alive && setOwnerSaved(saved))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+      setOwnerSaved(null)
+    }
+  }, [profile])
 
   useEffect(() => {
     if (!profile) return
@@ -157,8 +169,7 @@ export function Store() {
 
   async function order() {
     if (!profile) {
-      setEntering(true)
-      setNote({ good: false, text: t('Sign in first, so the order is yours.', 'سجّل دخول الأول عشان نسجّل الأوردر ليك.') })
+      setEntering('order')
       return
     }
     setOrdering(true)
@@ -184,43 +195,52 @@ export function Store() {
   return (
     <div className="store" dir={direction()} lang={language()}>
       <header className="store__bar">
-        <strong className="store__brand">🛍️ {t('ResolveFlow Store', 'متجر ResolveFlow')}</strong>
-        <button type="button" className="cart-button" aria-expanded={cartOpen} onClick={() => setCartOpen((open) => !open)}>
-          🛒 {t('Cart', 'السلة')} {pieces > 0 && <span>{pieces}</span>}
+        <strong className="store__brand">
+          <Mark />
+          {t('ResolveFlow Store', 'متجر ResolveFlow')}
+        </strong>
+        <button type="button" className="quiet cart-button" aria-expanded={cartOpen} onClick={() => setCartOpen((open) => !open)}>
+          <ShoppingCart {...icon} />
+          {t('Cart', 'السلة')} {pieces > 0 && <span>{pieces}</span>}
         </button>
         {profile ? (
           <span className="store__who">
-            {t('Hello', 'أهلاً يا')} <bdi>{profile.name}</bdi>
-            <button type="button" className="store__link" onClick={leave}>
+            <UserRound {...icon} />
+            <bdi>{profile.name}</bdi>
+            <button type="button" className="link" onClick={leave}>
               {t('Sign out', 'خروج')}
             </button>
           </span>
         ) : (
-          <button type="button" aria-expanded={entering} onClick={() => setEntering((open) => !open)}>
-            👤 {t('Sign in', 'تسجيل الدخول')}
+          <button type="button" className="quiet" aria-haspopup="dialog" onClick={() => setEntering('account')}>
+            <UserRound {...icon} />
+            {t('Sign in', 'تسجيل الدخول')}
           </button>
         )}
         <LanguageButton />
       </header>
       <main className="store__main">
-        {!profile && entering && <AccountForm onDone={enter} />}
         {note && (
           <p className={note.good ? 'store__note' : 'store__note store__note--bad'} role="status">
             {note.text}
           </p>
         )}
+        {profile && ownerSaved === false && (
+          <OwnerDetails key={profile.customer_ref} saved={false} onSaved={() => setOwnerSaved(true)} />
+        )}
         {cartOpen && (
           <section className="cart" aria-label={t('Cart', 'السلة')}>
-            <h1>{t('Cart', 'السلة')}</h1>
+            <h2>{t('Cart', 'السلة')}</h2>
             {picked.length === 0 ? (
               <p className="store__empty">
                 {t('The cart is empty. Add what you like.', 'السلة فاضية. ضيف اللي يعجبك من المنتجات.')}
               </p>
             ) : (
-              <>
+              <div className="cart__body">
                 <ul>
                   {picked.map((product) => (
                     <li key={product.sku}>
+                      <ProductPicture sku={product.sku} alone />
                       <span>{productName(product.description)}</span>
                       <Stepper
                         name={`${product.description} ${t('in the cart', 'في السلة')}`}
@@ -231,31 +251,41 @@ export function Store() {
                     </li>
                   ))}
                 </ul>
-                <p>
-                  <span>{t('Delivery', 'التوصيل')}</span> {price(DELIVERY_FEE_MINOR)}
-                </p>
-                <p className="cart__total">
-                  <span>{t('Total', 'الإجمالي')}</span> {price(goods + DELIVERY_FEE_MINOR)}
-                </p>
-                <button type="button" disabled={ordering} onClick={() => void order()}>
-                  {t('Place the order', 'أكّد الأوردر')}
-                </button>
-              </>
+                <div className="cart__sum">
+                  <p>
+                    <span>{t('Delivery', 'التوصيل')}</span> {price(DELIVERY_FEE_MINOR)}
+                  </p>
+                  <p className="cart__total">
+                    <span>{t('Total', 'الإجمالي')}</span> {price(goods + DELIVERY_FEE_MINOR)}
+                  </p>
+                  <button type="button" className="primary" disabled={ordering} onClick={() => void order()}>
+                    {t('Place the order', 'أكّد الأوردر')}
+                  </button>
+                </div>
+              </div>
             )}
           </section>
         )}
-        <h1>{t('Our products', 'منتجاتنا')}</h1>
-        <ul className="store__grid">
-          {products.map((product) => {
-            const picture = PICTURES.find(([match]) => match.test(product.sku))
-            return (
+        <section className="shop">
+          <h1>
+            {t(
+              'Small appliances for your home, and Mostafa to call if one arrives broken',
+              'أجهزة صغيرة لبيتك، ولو حاجة وصلت بايظة كلّم مصطفى',
+            )}
+          </h1>
+          <p>
+            {t(
+              'Mostafa is our AI assistant. It looks up your order, checks what happened, then offers a solution or passes you to a person.',
+              'مصطفى هو المساعد الذكي بتاعنا. بيراجع الأوردر ويشوف حصل إيه، وبعدها يعرض عليك حل أو يحوّلك لموظف.',
+            )}
+          </p>
+          <ul className="shelf" aria-label={t('Our products', 'منتجاتنا')}>
+            {products.map((product) => (
               <li key={product.sku} className="product">
-                <span className="product__picture" aria-hidden="true">
-                  {picture?.[1] ?? '📦'}
-                </span>
+                <ProductPicture sku={product.sku} />
+                <b className="price-label">{price(product.unit_price_minor)}</b>
                 <h2>{productName(product.description)}</h2>
                 {language() === 'ar' && <small>{product.description}</small>}
-                <b>{price(product.unit_price_minor)}</b>
                 <div className="product__buy">
                   {cart[product.sku] > 0 ? (
                     <Stepper
@@ -274,19 +304,20 @@ export function Store() {
                   )}
                 </div>
               </li>
-            )
-          })}
-        </ul>
+            ))}
+          </ul>
+        </section>
         {profile && (
           <>
-            <h1>{t('My orders', 'أوردراتي')}</h1>
-            {orders.length === 0 && <p className="store__empty">{t('You have not ordered anything yet.', 'لسه ما طلبتش حاجة.')}</p>}
+            {ownerSaved && <OwnerDetails key={profile.customer_ref} saved onSaved={() => undefined} />}
+            <h2>{t('My orders', 'أوردراتي')}</h2>
+            {orders.length === 0 && <p className="store__empty">{t('No orders yet', 'لسه مفيش أوردرات')}</p>}
             <ul className="store__orders">
               {orders.map((o) => (
                 <li key={o.order_number}>
                   <div>
-                    <b dir="ltr">{o.order_number}</b>
-                    <span>{o.lines.map((l) => `${productName(l.description)} ×${l.quantity}`).join(t(', ', '، '))}</span>
+                    <OrderTag number={o.order_number} />
+                    <span>{o.lines.map((l) => `${productName(l.description)} ${times(l.quantity)}`).join(t(', ', '، '))}</span>
                   </div>
                   <span className="store__tag">{label(DELIVERIES, o.delivery)}</span>
                   <b>{price(o.total_minor)}</b>
@@ -303,28 +334,33 @@ export function Store() {
           </>
         )}
       </main>
+      {!profile && entering && (
+        <AccountForm forOrder={entering === 'order'} onDone={enter} onClose={() => setEntering(false)} />
+      )}
       {/* Stays mounted while hidden, so closing the panel does not end a call or lose the chat. */}
-      <aside className={helping ? 'help console' : 'help console hidden'} aria-label={t('Help', 'المساعدة')}>
+      <aside className={helping ? 'help' : 'help hidden'} aria-label={t('Help', 'المساعدة')}>
         <div className="help__head">
           <div>
             <b>{t('Mostafa, the AI assistant', 'مصطفى، المساعد الذكي')}</b>
-            <small>{t('Call or write, and I will help with any problem', 'اتصل أو اكتب، وأنا أساعدك في أي مشكلة')}</small>
+            <small>{t('Call or write about a problem with an order', 'اتصل أو اكتب عن أي مشكلة في أوردر')}</small>
           </div>
-          <button type="button" aria-label={t('Close help', 'اقفل المساعدة')} onClick={() => setHelping(false)}>
-            ✕
+          <button type="button" className="quiet" aria-label={t('Close help', 'اقفل المساعدة')} onClick={() => setHelping(false)}>
+            <X {...icon} />
           </button>
         </div>
         <Conversation key={profile?.customer_ref ?? 'guest'} />
       </aside>
-      <button
-        type="button"
-        className="help-button"
-        aria-label={t('Need help?', 'محتاج مساعدة؟')}
-        aria-expanded={helping}
-        onClick={() => setHelping((open) => !open)}
-      >
-        🎧
-      </button>
+      {!helping && (
+        <button
+          type="button"
+          className="primary help-button"
+          aria-label={t('Need help?', 'محتاج مساعدة؟')}
+          onClick={() => setHelping(true)}
+        >
+          <Headphones {...icon} />
+          <span>{t('Need help?', 'محتاج مساعدة؟')}</span>
+        </button>
+      )}
     </div>
   )
 }

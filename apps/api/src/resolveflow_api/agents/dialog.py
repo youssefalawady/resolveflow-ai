@@ -1,6 +1,6 @@
 """A complaint conversation, one customer turn at a time (text or speech).
 
-(identify on a call) ->
+(identify, then verify, on a call) ->
 intake -> confirm -> (case opened, policy decides) -> choose -> confirm_choice -> done
 
 The model only reads what the customer said. Every reply the customer hears is a template filled
@@ -13,15 +13,17 @@ every turn, proposals are matched against the stored offer, and fields the custo
 through the same checks as POST /complaints.
 """
 
+import asyncio
 import json
 import logging
 import re
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resolveflow_api.agents import caller as callers
@@ -37,12 +39,13 @@ from resolveflow_api.domain.complaint_contracts import (
     RequestHuman,
 )
 from resolveflow_api.domain.complaints import ComplaintWorkflow
+from resolveflow_api.models import Customer, Delivery, Order, OrderLine
 from resolveflow_api.policies.evaluator import Remedy
 from resolveflow_api.voice.asr import Voice
 
 logger = logging.getLogger(__name__)
 
-Stage = Literal["identify", "intake", "confirm", "choose", "confirm_choice", "done"]
+Stage = Literal["identify", "verify", "intake", "confirm", "choose", "confirm_choice", "done"]
 Language = Literal["ar", "en"]
 Said = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 MAX_SAID = 6
@@ -63,6 +66,8 @@ class DialogState(BaseModel):
     history: Annotated[list[Said], Field(max_length=MAX_HISTORY)] = []
     # How the customer's voice sounds, for Arabic word forms only. It decides nothing else.
     voice: Voice | None = None
+    # What the customer said they are ("أنا مدام..."). It outranks the voice.
+    says_they_are: Voice | None = None
     # On a call: what the caller said about who they are, and the signed caller token once the
     # order and name matched (see agents/caller.py). The token is checked on every turn.
     caller_name: callers.Name | None = None
@@ -70,6 +75,19 @@ class DialogState(BaseModel):
     caller_problem: callers.Problem | None = None
     caller: Annotated[str, StringConstraints(max_length=120)] | None = None
     tries: Annotated[int, Field(ge=0, le=callers.MAX_TRIES)] = 0
+    # Already asked whether a "missing" item, recorded as delivered, did arrive but damaged.
+    asked_missing: bool = False
+    # Signed: which question about the order the caller has reached (stage "verify").
+    check: Annotated[str, StringConstraints(max_length=160)] | None = None
+
+    @property
+    def form(self) -> Voice | None:
+        """The word form to use. On a call the voice decides, and never the name: many names are
+        given to both, and a wrong guess is heard at once. Until a voice is clear, the common
+        (masculine) form is used."""
+        calling = self.stage in ("identify", "verify") or self.caller_name is not None
+        unsure: Voice | None = "male" if calling and self.language != "en" else None
+        return self.voice or unsure
 
 
 class DialogReply(BaseModel):
@@ -77,6 +95,7 @@ class DialogReply(BaseModel):
     say: str
     intake: IntakeProposal | None = None
     case: ComplaintView | None = None
+    handoff_ticket: str | None = None
 
 
 # --- reading short replies -------------------------------------------------------------------
@@ -284,6 +303,59 @@ def reason_text(code: str, language: Language) -> str:
     return "حسب سياسة المتجر" if language == "ar" else "under the store policy"
 
 
+# Summer time is an hour more, which rarely changes the day.
+CAIRO = timezone(timedelta(hours=2))
+MONTHS = {
+    "ar": [
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ],
+    "en": [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ],
+}
+
+
+def say_record(issue: str, delivered: datetime, ref: str, language: Language) -> str:
+    """What the records show, when the customer says it never came: only a person can settle it."""
+    local = delivered.astimezone(CAIRO)
+    day = f"{local.day} {MONTHS[language][local.month - 1]}"
+    if language == "ar":
+        what = "إن القطعة دي اتسلّمت مع الأوردر" if issue == "missing_item" else "إن الأوردر اتسلّم"
+        return (
+            f"مسجّل عندنا {what} يوم {day}، وده مختلف عن اللي حصل معاك. عشان كده لازم موظف خدمة "
+            f"عملاء يراجعه بنفسه وهيتواصل معاك. رقم الشكوى {ref}."
+        )
+    what = (
+        "this item was delivered with the order" if issue == "missing_item" else "it as delivered"
+    )
+    return (
+        f"Our records show {what} on {day}, which is different from what happened to you. So our "
+        f"customer service team has to check it and will contact you. Number {ref}."
+    )
+
+
 def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
     ref = short_ref(view.case_id)
     ar = language == "ar"
@@ -295,6 +367,17 @@ def say_case(view: ComplaintView, language: Language) -> tuple[str, Stage]:
         head = f"Your complaint is recorded (number {ref}). You can choose: "
         return head + "; ".join(options) + ". Which one would you like?", "choose"
     if view.state == CaseState.ESCALATED:
+        codes = view.decision.reason_codes if view.decision else ()
+        if "CONFLICTING_EVIDENCE" in codes:  # say why, or it sounds like being brushed off
+            if ar:
+                return (
+                    "اللي حصل معاك مختلف عن المسجّل عندنا في الأوردر، فلازم موظف خدمة عملاء "
+                    f"يراجعه بنفسه وهيتواصل معاك. رقم الشكوى {ref}."
+                ), "done"
+            return (
+                "What happened is different from what our records say, so our customer service "
+                f"team has to check it and will contact you. Number {ref}."
+            ), "done"
         if ar:
             return f"حوّلنا شكوتك لموظف خدمة عملاء وهيتواصل معاك. رقم الشكوى {ref}.", "done"
         return f"Your complaint is with our customer service team. Number {ref}.", "done"
@@ -336,6 +419,8 @@ def say_done(view: ComplaintView, proposal: Proposal, language: Language) -> str
 TEXT = {
     "ar": {
         "what_wrong": "تمام، قولّي إيه اللي مش مظبوط وأنا أصلّحه.",
+        "missing_or_damaged": "المسجّل عندنا إن الأوردر اتسلّم كامل. القطعة دي ما وصلتش خالص، "
+        "ولا وصلت بس فيها عيب؟",
         "yes_no": "معلش، قول «أيوه» لو الكلام ده صح، أو قولّي إيه اللي محتاج يتغيّر.",
         "which": "معلش ما فهمتش أنهي اختيار. قول رقم الاختيار أو اسمه.",
         "confirm_choice": "يعني هنعمل كده: {what}. أأكّد؟ قول «أيوه» أو «لا».",
@@ -344,6 +429,8 @@ TEXT = {
     },
     "en": {
         "what_wrong": "Okay, tell me what is not right and I will fix it.",
+        "missing_or_damaged": "Our records say the whole order was delivered. Did that item not "
+        "arrive at all, or did it arrive with something wrong with it?",
         "yes_no": "Sorry, say yes if that is right, or tell me what to change.",
         "which": "Sorry, I did not catch which option. Say its number or its name.",
         "confirm_choice": "We will {what}. Shall I go ahead? Say yes or no.",
@@ -389,12 +476,21 @@ class ReplyDraft(BaseModel):
 
 WRITER_RULES = """\
 You write the next spoken reply of a store's customer service assistant on a phone-style call.
-- You are Mostafa (مصطفى), a man: in Arabic speak of yourself in the masculine (آسف، متأكد).
-  Address the customer in the form their own words show (تعبانة, "أنا مدام..."). If their words
-  do not show it, use customer_voice: "male" or "female" is how their voice sounds. It is a guess,
-  so if a clearly gendered name disagrees with it, or it is null and the name does not tell, use
-  neutral wording. If they correct you, follow them from then on. Never mention their gender or
-  their voice, and use the form naturally (تحب / تحبي, معاك / معاكي), without "يا أستاذ" each time.
+- You are Mostafa (مصطفى), a man: in Arabic speak of yourself in the masculine (آسف، متأكد),
+  also to a woman: only words about her are feminine. Write only the finished reply: never a
+  false start or a correction of yourself ("... أقصد").
+  Address the customer as a man or a woman by the first of these that tells:
+  1. their own words about themselves (تعبانة, "أنا مدام...", or a correction);
+  2. customer_voice, "male" or "female": how the voice sounds. Use this form in every sentence of
+     the call, also when the name sounds otherwise or an earlier line used the other form;
+  3. customer_name, when it is clearly a man's or a woman's name (إسلام, محمد / منى, سارة).
+  Every verb and pronoun for a woman is feminine (قوليلي, معاكي, تحبي), even where required_message
+  is worded for a man (قولّي, معاك, تحب), and the other way round.
+  If none tells (a name both use, like نور, and a null voice), use neutral wording. Keep the same
+  form while these stay the same. Never mention their gender or
+  their voice, and use the form naturally (تحب / تحبي, معاك / معاكي). Say "يا أستاذ" or
+  "يا أستاذة" before the name once, when you first greet them by name; not again after that.
+  Leave the title out when the name and the form do not fit ("يا أستاذة محمد" is wrong).
 - language "ar": Egyptian colloquial Arabic (عامية مصرية), the way a friendly Cairo agent talks;
   never Modern Standard Arabic. Product names, card names and order numbers stay as written.
   language "en": plain, warm English.
@@ -424,8 +520,36 @@ You write the next spoken reply of a store's customer service assistant on a pho
 """
 
 
+# While finding out who is calling, one model call reads the caller and drafts the reply.
+CALLER_AND_REPLY_RULES = callers.CALLER_RULES + callers.DRAFT_RULES + WRITER_RULES
+
+
 # "Get well soon": for people, not for a broken lamp.
 GET_WELL = re.compile(r"[أا]لف سلام[ةه]|سلامتك")
+
+
+# A draft sometimes ends in a stray "}" or "</br>": never words, so never shown or spoken.
+MARKUP = re.compile(r"</?[A-Za-z][^<>]*>|[{}<>`\[\]]")
+
+
+# Speaking to a woman, a draft sometimes has Mostafa speak as one too, or correct himself halfway:
+# "آسفة... أقصد آسف", "إني محتاجة... لأ، قصدي محتاج". He is a man, and it is read aloud as written.
+CORRECTED = re.compile(
+    r"\b(\w{3,})ة[\s.…،,]+(?:(?:لا|لأ|أقصد|اقصد|قصدي|يعني)[\s.…،,]+)*(?=\1(?!\w))"
+)
+HER_SORRY = re.compile(r"\b[آأا]سفة\b")
+# Only after "I": "لو محتاجة حاجة" is about her.
+HER_SELF = re.compile(
+    r"\b((?:[وف]?(?:أنا|انا)|[وفلب]?(?:إني|أني|اني)|[وفه]?[أه]?(?:كون|بقى))\s+"
+    r"(?:(?:مش|لسه|بس|كمان|معاكي)\s+)?"
+    r"(?:محتاج|عايز|شايف|سامع|فاهم|عارف|متأكد|مقدر|متابع|مستني|موجود|حابب|سعيد|مبسوط))[ةه]\b"
+)
+
+
+def his_sorry(text: str) -> str:
+    """Mostafa speaks of himself as a man, without a false start."""
+    text = re.sub(r"\b[أا]سف(?=ة?\b)", "آسف", text)
+    return HER_SELF.sub(r"\1", HER_SORRY.sub("آسف", CORRECTED.sub("", text)))
 
 
 class Dialog:
@@ -444,6 +568,13 @@ class Dialog:
         self.customer_ref = customer_ref
         self.signing_key = signing_key
         self.account = account  # the store account a call was made from, while identifying
+        self.draft: str | None = None  # a reply already worded while reading the caller
+        self.keep: set[str] = set()  # numbers that must survive the rewording of this reply
+
+    @staticmethod
+    async def warm_up(llm: StructuredLLM) -> None:
+        """Make the call's first request early, while the greeting plays: it can be slow."""
+        await callers.read_details(llm, "-", None, None, rules=CALLER_AND_REPLY_RULES)
 
     def workflow(self) -> ComplaintWorkflow:
         return ComplaintWorkflow(self.session, self.now)
@@ -456,12 +587,24 @@ class Dialog:
         voice: Voice | None = None,
     ) -> DialogReply:
         language = state.language or ("ar" if re.search(r"[؀-ۿ]", text) else "en")
-        # A short answer ("أيوه") is often too little to tell: keep what an earlier turn showed.
-        state = state.model_copy(update={"language": language, "voice": voice or state.voice})
+        # Whoever is speaking now decides: a phone is passed on, and one early wrong guess must not
+        # stay for the whole call. A short answer ("أيوه") is often too little to tell: then what an
+        # earlier turn showed is kept.
+        told = callers.says_they_are(text) or state.says_they_are
+        state = state.model_copy(
+            update={
+                "language": language,
+                "voice": told or voice or state.voice,
+                "says_they_are": told,
+            }
+        )
         reply = await self.step(state, text, alternatives)
+        reply.say = callers.addressed(reply.say, state.form)
         # Still finding out who is calling: the writer sees only what the caller said.
         heard = state.stage == "identify" and reply.state.stage in ("identify", "done")
-        say = await self.write(reply, text, language, heard=heard)
+        # The ownership questions keep their fixed words: they are quick and can never hint.
+        checking = "verify" in (state.stage, reply.state.stage)
+        say = reply.say if checking else await self.write(reply, text, language, heard=heard)
         history = [*state.history, f"customer: {text}"[:1000], f"agent: {say}"[:1000]]
         new = reply.state.model_copy(update={"history": history[-MAX_HISTORY:]})
         return reply.model_copy(update={"state": new, "say": say})
@@ -529,35 +672,44 @@ class Dialog:
         payload = {
             "language": language,
             "customer_said": text,
-            "customer_voice": reply.state.voice,
+            "customer_name": reply.state.caller_name,
+            "customer_voice": reply.state.form,
             "conversation": reply.state.history[-8:] or None,
             "required_message": reply.say,
             "facts": facts,
         }
-        try:
-            draft = await self.llm.generate(
-                ReplyDraft,
-                instructions=WRITER_RULES,
-                input_text=json.dumps(payload, ensure_ascii=False, default=str),
-            )
-        except Exception as error:
-            logger.warning("Writing the reply failed: %s", type(error).__name__)
-            return reply.say
+        if self.draft:
+            drafted = self.draft
+        else:
+            try:
+                written = await self.llm.generate(
+                    ReplyDraft,
+                    instructions=WRITER_RULES,
+                    input_text=json.dumps(payload, ensure_ascii=False, default=str),
+                )
+            except Exception as error:
+                logger.warning("Writing the reply failed: %s", type(error).__name__)
+                return reply.say
+            drafted = written.say
         allowed = numbers_in(reply.say + json.dumps(facts, ensure_ascii=False, default=str))
         if heard:
             allowed |= numbers_in(text)
+        drafted = his_sorry(" ".join(MARKUP.sub(" ", drafted).split()))
+        drafted = callers.addressed(drafted, reply.state.form or callers.form_used(drafted))
+        if not drafted:
+            return reply.say
         # Amounts the message states must survive the rewording; reference numbers may go.
         offered = reply.case.proposals if reply.case is not None else ()
         amounts = {money(p.amount_minor, p.currency, "en") for p in offered if p.amount_minor}
-        must = {n for n in numbers_in(" ".join(amounts)) if n in numbers_in(reply.say)}
-        said = numbers_in(draft.say)
+        must = {n for n in numbers_in(" ".join(amounts)) if n in numbers_in(reply.say)} | self.keep
+        said = numbers_in(drafted)
         if not said <= allowed or not must <= said:
             logger.warning("A drafted reply changed the numbers; the fixed text is used.")
             return reply.say
-        if GET_WELL.search(draft.say):
+        if GET_WELL.search(drafted):
             logger.warning("A drafted reply wished a product well; the fixed text is used.")
             return reply.say
-        return draft.say
+        return drafted
 
     async def step(
         self, state: DialogState, text: str, alternatives: list[str] | None
@@ -565,6 +717,8 @@ class Dialog:
         language = state.language or "en"
         if state.stage == "identify":
             return await self.identify(state, text, alternatives)
+        if state.stage == "verify":
+            return await self.verify_owner(state, text, alternatives)
         if state.stage == "intake":
             return await self.intake(state, text, alternatives)
         if state.stage == "confirm":
@@ -582,6 +736,16 @@ class Dialog:
             return DialogReply(state=state.model_copy(update={"tries": tries}), say=say)
         done = state.model_copy(update={"stage": "done", "tries": tries})
         return DialogReply(state=done, say=callers.TEXT[state.language or "ar"]["give_up"])
+
+    def ask(
+        self, what: callers.Asks, details: callers.CallerTurn, state: DialogState, told: list[str]
+    ) -> DialogReply:
+        """Ask the caller for the next detail, in the drafted words when they ask for the same."""
+        self.draft = details.say if details.asks == what else None
+        say = callers.TEXT[state.language or "ar"][what].format(
+            name=callers.first_name(state.caller_name or "")
+        )
+        return DialogReply(state=state.model_copy(update={"said": told}), say=say)
 
     async def identify(
         self, state: DialogState, text: str, alternatives: list[str] | None
@@ -603,7 +767,20 @@ class Dialog:
             alternatives,
             known_problem=state.caller_problem,
             products=products,
+            rules=CALLER_AND_REPLY_RULES,
+            writing={
+                "language": language,
+                "customer_name": state.caller_name,  # or the name read just now
+                "customer_voice": state.form,
+                "conversation": state.history[-8:] or None,
+                "required_messages": {
+                    ask: callers.addressed(lines[ask], state.form)
+                    for ask in ("ask_name", "ask_problem", "ask_order")
+                },
+            },
         )
+        if details.name and not callers.was_said(details.name, [text, *(alternatives or [])]):
+            details = details.model_copy(update={"name": None})
         name = details.name or state.caller_name
         number = (
             callers.order_number(details.order_number)
@@ -617,7 +794,7 @@ class Dialog:
             update={"caller_name": name, "caller_order": number, "caller_problem": problem}
         )
         if not name:
-            return DialogReply(state=state.model_copy(update={"said": told}), say=lines["ask_name"])
+            return self.ask("ask_name", details, state, told)
         if details.name and self.account:
             async with self.session.begin():
                 registered = await callers.customer_name(self.session, self.account)
@@ -627,10 +804,8 @@ class Dialog:
                     lines["wrong_name"],
                 )
         if not number:
-            first = callers.first_name(name)
             # What is wrong comes first, as a person would ask; then the number to look it up.
-            say = lines["ask_order"] if problem else lines["ask_problem"].format(name=first)
-            return DialogReply(state=state.model_copy(update={"said": told}), say=say)
+            return self.ask("ask_order" if problem else "ask_problem", details, state, told)
         async with self.session.begin():
             owner = await callers.order_owner(self.session, number)
         if (
@@ -645,13 +820,84 @@ class Dialog:
         known = f"رقم الأوردر {number}" if language == "ar" else f"My order is {number}"
         found = state.model_copy(
             update={
-                "stage": "intake",
-                "caller": callers.sign(owner[0], self.signing_key),
-                "said": [known, *state.said],
+                "stage": "verify",
+                "check": callers.sign_check(number, "items", 0, self.signing_key),
+                "said": [known, *state.said, text],
             }
         )
+        return DialogReply(state=found, say=lines["ask_items"])
+
+    async def verify_owner(
+        self, state: DialogState, text: str, alternatives: list[str] | None
+    ) -> DialogReply:
+        """Ask about the order and its owner; only right answers open the order."""
+        lines = callers.TEXT[state.language or "ar"]
+        reached = callers.read_check(state.check, self.signing_key)
+        if reached is None:  # made up, or signed before a restart: find out who calls again
+            again = DialogState(
+                stage="identify",
+                language=state.language,
+                voice=state.voice,
+            )
+            return DialogReply(state=again, say=lines["ask_name"])
+        number, question, wrong = reached
+        if question == "items" and callers.tells_the_problem(text):
+            # "I ordered two and one came broken" is also the complaint: intake must see it.
+            state = state.model_copy(update={"said": [*state.said, text][-MAX_SAID:]})
+        async with self.session.begin():
+            products = await callers.product_names(self.session)
+            asked = await callers.questions(self.session, number)
+            owner = await callers.order_owner(self.session, number)
+        reading = callers.read_answer(
+            self.llm, question, lines[f"ask_{question}"], text, products, alternatives
+        )
+        # What they told before the questions goes to intake; the answers themselves do not.
+        *before, last = state.said
+        known = state.model_copy(update={"said": before})
+        ready: DialogReply | None = None
+        if question == asked[-1] and owner is not None:
+            # A right answer opens the order: read the complaint meanwhile, or they wait twice.
+            # It only reads, and nothing of it is said or kept unless the answer is right.
+            nobody, self.customer_ref = self.customer_ref, owner[0]
+            meanwhile = asyncio.create_task(self.intake(known, last, None))
+            answer = await reading
+            try:
+                ready = await meanwhile
+            except Exception as error:  # read again below, if the answer is right
+                logger.warning("Reading the complaint early failed: %s", type(error).__name__)
+            self.customer_ref = nobody
+        else:
+            answer = await reading
+        if answer is None:  # our failure, not a wrong answer
+            return DialogReply(state=state, say=lines[f"ask_{question}"])
+        async with self.session.begin():
+            right = await callers.answer_is_right(self.session, number, question, answer)
+            # What this answer already settles is not asked again.
+            left = asked[asked.index(question) + 1 :] if question in asked else asked
+            while right and left:
+                if not await callers.answer_is_right(self.session, number, left[0], answer):
+                    break
+                left = left[1:]
+        if not right or owner is None:
+            wrong += 1
+            if wrong >= callers.MAX_TRIES:
+                done = state.model_copy(update={"stage": "done", "check": None})
+                return DialogReply(state=done, say=lines["not_owner"])
+            check = callers.sign_check(number, question, wrong, self.signing_key)
+            return DialogReply(
+                state=state.model_copy(update={"check": check}), say=lines[f"wrong_{question}"]
+            )
+        if left:
+            check = callers.sign_check(number, left[0], wrong, self.signing_key)
+            return DialogReply(
+                state=state.model_copy(update={"check": check}), say=lines[f"ask_{left[0]}"]
+            )
         self.customer_ref = owner[0]  # from here the call runs as the order's customer
-        return await self.intake(found, text, alternatives)
+        opened = ready or await self.intake(known, last, None)
+        token = callers.sign(owner[0], self.signing_key)
+        opened.state = opened.state.model_copy(update={"check": None, "caller": token})
+        opened.say = lines["verified"] + opened.say
+        return opened
 
     async def intake(
         self, state: DialogState, text: str, alternatives: list[str] | None
@@ -667,6 +913,8 @@ class Dialog:
                 "\n".join(said),
                 self.llm,
                 speech_alternatives=alternatives,
+                # Only the kind of problem was asked again: the rest stands.
+                known=state.fields if state.asked_missing else None,
             )
         if proposal.ready and proposal.read_back:
             stage: Stage = "confirm"
@@ -683,12 +931,51 @@ class Dialog:
         language = state.language or "en"
         answer = yes_or_no(text)
         if answer == "yes" and state.fields is not None:
+            if not state.asked_missing and await self.recorded_as_delivered(state.fields):
+                # Opened as it is, this only goes to staff. A misheard word is more likely.
+                again = state.model_copy(update={"stage": "intake", "asked_missing": True})
+                return DialogReply(state=again, say=TEXT[language]["missing_or_damaged"])
             return await self.open_case(state)
         if answer == "no" and len(WORDS.findall(text)) <= 2:
             back = state.model_copy(update={"stage": "intake"})
             return DialogReply(state=back, say=TEXT[language]["what_wrong"])
         # A correction ("no, I meant the charger") or more detail: read everything again.
         return await self.intake(state.model_copy(update={"stage": "intake"}), text, alternatives)
+
+    async def recorded_as_delivered(self, fields: ProposedFields) -> bool:
+        """A missing-item complaint about pieces that the store recorded as delivered."""
+        if fields.issue_type != "missing_item" or fields.human_requested:
+            return False
+        async with self.session.begin():
+            line = await self.session.scalar(
+                select(OrderLine)
+                .join(Order, Order.id == OrderLine.order_id)
+                .join(Customer, Customer.id == Order.customer_id)
+                .join(Delivery, Delivery.order_id == Order.id)
+                .where(
+                    Customer.external_ref == self.customer_ref,
+                    Order.order_number == fields.order_number,
+                    OrderLine.line_no == fields.line_number,
+                    Delivery.status == "DELIVERED",
+                )
+            )
+        return line is not None and line.quantity - line.delivered_quantity < (fields.quantity or 1)
+
+    async def delivered_at(self, fields: ProposedFields) -> datetime | None:
+        """When the records say it was delivered, for a complaint that it never arrived."""
+        if fields.issue_type not in ("undelivered", "missing_item"):
+            return None  # another conflict: the general sentence fits
+        async with self.session.begin():
+            return await self.session.scalar(
+                select(Delivery.delivered_at)
+                .join(Order, Order.id == Delivery.order_id)
+                .join(Customer, Customer.id == Order.customer_id)
+                .where(
+                    Customer.external_ref == self.customer_ref,
+                    Order.order_number == fields.order_number,
+                    Delivery.status == "DELIVERED",
+                )
+            )
 
     async def open_case(self, state: DialogState) -> DialogReply:
         fields = state.fields
@@ -709,6 +996,12 @@ class Dialog:
             view = await self.workflow().submit(self.customer_ref, intake)
         language = state.language or fields.language
         say, stage = say_case(view, language)
+        codes = view.decision.reason_codes if view.decision else ()
+        if view.state == CaseState.ESCALATED and "CONFLICTING_EVIDENCE" in codes:
+            delivered = await self.delivered_at(fields)
+            if delivered:
+                say = say_record(fields.issue_type, delivered, short_ref(view.case_id), language)
+                self.keep = {str(delivered.astimezone(CAIRO).day)}
         if view.duplicate:
             say = (
                 "الشكوى دي متسجّلة قبل كده. " if language == "ar" else "This was reported before. "

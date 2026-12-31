@@ -15,6 +15,10 @@ def build_agent_workflow(
     # Imported here so the SDK is only touched when agents are switched on.
     from resolveflow_api.agents.llm.anthropic import AnthropicModel, make_client
 
-    provider = AnthropicModel(make_client(timeout_seconds=90.0), model=settings.agents_model)
+    client = make_client(timeout_seconds=90.0)
+    provider = AnthropicModel(client, model=settings.agents_model)
     llm = StructuredLLM(provider, timeout_seconds=120.0, max_attempts=2)
-    return AgentWorkflow(sessions, llm)
+    # Somebody is waiting on the line: no thinking first, unlike the review of a case.
+    quick = AnthropicModel(client, model=settings.agents_model, effort="low", think_first=False)
+    talk = StructuredLLM(quick, timeout_seconds=30.0, max_attempts=2)
+    return AgentWorkflow(sessions, llm, talk=talk)

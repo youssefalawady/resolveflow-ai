@@ -17,6 +17,7 @@ from fastapi import (
     Request,
     Response,
 )
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -40,11 +41,13 @@ from resolveflow_api.domain.complaint_store import ComplaintInputError, Complain
 from resolveflow_api.domain.complaints import ComplaintWorkflow
 from resolveflow_api.voice.asr import AsrClient, AsrUnavailable, AudioRejected, Transcript, Voice
 from resolveflow_api.voice.tts import (
+    LIVE_RATE,
     ElevenLabsTts,
     FallbackTts,
     Speaker,
     TtsClient,
     TtsUnavailable,
+    marked,
 )
 from resolveflow_api.workflow.agent_graph import AgentOutcome, AgentWorkflow
 from resolveflow_api.workflow.runtime import build_agent_workflow
@@ -364,7 +367,7 @@ async def converse(
     The reply says what to tell the customer and carries the state for the next turn. Opening the
     case and every remedy go through the same checks as POST /complaints and /continue.
     """
-    if body.state.stage == "identify":
+    if body.state.stage in ("identify", "verify"):
         raise HTTPException(status_code=422, detail="Calls go through /calls/turn.")
     return await dialog_turn(body, background, session, now, agents, customer_ref)
 
@@ -383,7 +386,7 @@ async def dialog_turn(
     if agents is None:
         raise HTTPException(status_code=503, detail="Agents are switched off.")
     alternatives = body.alternatives if body.alternatives else None
-    dialog = Dialog(session, now, agents.llm, customer_ref, signing_key, account)
+    dialog = Dialog(session, now, agents.talk, customer_ref, signing_key, account)
     try:
         reply = await dialog.turn(body.state, body.text, alternatives, body.voice)
     except (ComplaintNotFound, ComplaintInputError, CaseConflict) as error:
@@ -434,11 +437,25 @@ def tts_client() -> Speaker | None:
 Tts = Annotated[Speaker | None, Depends(tts_client)]
 
 
+@lru_cache
+def live_tts() -> ElevenLabsTts | None:
+    """The voice that can stream while it speaks: ElevenLabs, when its key and voice are set."""
+    settings = get_settings()
+    key = settings.elevenlabs_api_key.get_secret_value() if settings.elevenlabs_api_key else ""
+    if not key or not settings.elevenlabs_voice_id:
+        return None
+    return ElevenLabsTts(key, settings.elevenlabs_voice_id, model_id=settings.elevenlabs_tts_model)
+
+
+LiveTts = Annotated[ElevenLabsTts | None, Depends(live_tts)]
+
+
 class SpeakText(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
     language: Literal["ar", "en"]
+    voice: Voice | None = None  # how the listener is addressed: decides endings like "عندك"
 
 
 @router.post("/speak", response_class=Response)
@@ -448,10 +465,36 @@ async def speak_reply(body: SpeakText, customer_ref: CustomerRef, tts: Tts) -> R
     if tts is None:
         raise HTTPException(status_code=503, detail="Spoken replies are switched off.")
     try:
-        spoken = await tts.speak(body.text, body.language)
+        spoken = await tts.speak(marked(body.text, body.voice), body.language)
     except TtsUnavailable as error:
         logger.warning("Speech synthesis failed: %s", error)
         raise HTTPException(status_code=502, detail="Speech synthesis is unavailable.") from error
     return Response(
         spoken.audio, media_type=spoken.media_type, headers={"X-Tts-Provider": spoken.provider}
+    )
+
+
+@router.post("/speak/live", response_class=StreamingResponse)
+async def speak_live(body: SpeakText, customer_ref: CustomerRef, tts: LiveTts) -> StreamingResponse:
+    """The same reply as raw PCM sent while it is being made, so a call hears it sooner."""
+    del customer_ref
+    if tts is None:
+        raise HTTPException(status_code=503, detail="Live speech is switched off.")
+    pieces = tts.live(marked(body.text, body.voice), body.language)
+    try:
+        first = await anext(pieces)  # a failure before any sound is still a plain error
+    except TtsUnavailable as error:
+        logger.warning("Live speech failed: %s", error)
+        raise HTTPException(status_code=502, detail="Speech synthesis is unavailable.") from error
+
+    async def audio() -> AsyncIterator[bytes]:
+        yield first
+        try:
+            async for piece in pieces:
+                yield piece
+        except TtsUnavailable as error:  # the caller has heard the start; the text is on screen
+            logger.warning("Live speech stopped early: %s", error)
+
+    return StreamingResponse(
+        audio(), media_type="audio/pcm", headers={"X-Audio-Rate": str(LIVE_RATE)}
     )

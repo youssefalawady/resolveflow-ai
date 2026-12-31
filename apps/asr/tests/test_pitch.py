@@ -20,6 +20,14 @@ def test_pitch_is_found_and_not_an_octave_off(hertz: float) -> None:
     assert found is not None and abs(found - hertz) < 5
 
 
+def test_a_low_voice_on_a_phone_line_is_never_taken_for_a_high_one() -> None:
+    time = np.arange(RATE) / RATE
+    # 117 Hz with everything under 300 Hz cut off and the even harmonics strongest.
+    strength = {3: 0.2, 4: 1.0, 5: 0.15, 6: 0.8, 7: 0.1}
+    cut = sum(a * np.sin(2 * np.pi * 117 * n * time) for n, a in strength.items())
+    assert voice_of(pitch((0.1 * cut).astype(np.float32), RATE)) != "female"
+
+
 def test_low_and_high_voices_are_told_apart_and_the_middle_is_unsure() -> None:
     assert voice_of(110) == "male"
     assert voice_of(215) == "female"

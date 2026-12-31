@@ -148,6 +148,10 @@ class CustomerAccount(Base):
     )
     login_name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Asked on a call to know it is the owner; empty until the customer writes it.
+    mobile_last4: Mapped[str | None] = mapped_column(String(4))
+    # No longer asked for, written or read.
+    birth_year: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = _created_at()
 
 

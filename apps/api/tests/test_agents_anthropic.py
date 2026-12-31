@@ -56,7 +56,9 @@ async def test_a_valid_answer_is_returned_and_the_request_is_constrained() -> No
     draft = await llm.generate(FindingDraft, instructions="role", input_text="case")
     assert draft.summary == "ok"
     call = client.calls[0]
-    assert call["system"] == "role" and call["messages"] == [{"role": "user", "content": "case"}]
+    assert call["system"][0]["text"] == "role" and call["messages"] == [
+        {"role": "user", "content": "case"}
+    ]
     assert call["output_config"]["format"]["type"] == "json_schema"
     assert "tools" not in call and "thinking" not in call
 
@@ -73,6 +75,12 @@ async def test_a_rejected_request_is_not_retried(code: int) -> None:
     with pytest.raises(ModelError) as caught:
         await AnthropicModel(FakeClient(status_error(code))).complete(_request())
     assert not isinstance(caught.value, TransientModelError)
+
+
+async def test_a_conversation_answers_without_thinking_first() -> None:
+    client = FakeClient(reply(text(GOOD)))
+    await AnthropicModel(client, think_first=False).complete(_request())
+    assert client.calls[0]["thinking"] == {"type": "between_tools"}
 
 
 async def test_network_failures_are_retryable() -> None:

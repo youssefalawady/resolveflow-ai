@@ -2,8 +2,104 @@
 
 Last updated: **30 December 2026**
 
+## Faster calls and Jais-ASR (31 December)
+
+- Hearing: `ASR_ENGINE=jais` runs Jais-ASR instead of Nemotron (see `apps/asr/README.md`).
+- The wait from the caller's last word to the first sound of the reply was 7.7 s (median of 8
+  replies, Jais and `eleven_v4` in both) and is now 4.5 s; 4.2 and 4.8 s in the web page with a
+  recording as the microphone. With `eleven_v4_turbo` as the voice it is 3.5 s. What changed:
+  - Replies on a web call are played while ElevenLabs makes them (`POST /complaints/speak/live`,
+    raw PCM). A stalled request is retried after 6 s.
+  - Speech recognition starts after 0.4 s of silence; the result is dropped if the caller goes on.
+  - While finding out who is calling, one Claude call reads the caller and drafts the reply. The
+    draft is used only when it asks for what the code decided to ask and passes the number checks.
+  - Connections stay open, and the first Claude request is made while the greeting plays.
+- Speaking over the assistant also stops a reply that is still being made (see the next section).
+  Tried in the web page with a recording as the microphone: the sound stopped about 0.2 s after
+  the caller's voice began, and what they said was recognised.
+- Not done: one Claude call for the later steps (intake still uses two). Not verified: a call with
+  a real microphone.
+
+## Browser call interruption and recognition handoff
+
+- The call keeps detecting speech during playback. Sustained microphone input cancels the reply
+  and retains the start of the caller's next utterance for recognition.
+- An empty or failed recognition attempt, or eight seconds without speech during a listening turn,
+  prompts a retry. A successful transcript resets the count. Two consecutive failures queue a
+  staff case. An unidentified caller gets a support case with no linked order, and repeating the
+  same handoff request returns the same case.
+- Local verification covered 304 API tests, 34 web tests, 16 speech utility tests, migration
+  drift, and the archived CP3 evidence. A fresh offline comparison matched 42 of 42 cases in
+  each arm, with zero policy violations or duplicate cases/actions and zero baseline model calls.
+- Physical verification remains open. Use headphones, confirm that spoken interruption stops the
+  reply, and confirm the recognition handoff in the staff queue. A staff response is entered
+  as text and spoken back to the caller.
+
+## Phone calls (30 December)
+
+- New `apps/phone`, two ways to a real call, both on the same API routes as the web call: a Twilio
+  number (audio stream through a tunnel that exposes only the phone server), or an Egyptian SIM in
+  a mobile paired with the PC (Phone Link, optional adb).
+- The Egyptian numbers found for rent (Telnyx, Telecom Egypt) need company papers, and Twilio has
+  none. The first real call will be on a foreign Twilio number.
+- Verified: 14 tests with scripted lines, API and Twilio messages, and a scripted call through a
+  real tunnel: the greeting arrived, an unsigned request got 403 and API paths 404. The tunnel's
+  address took about 9 minutes to work. An earlier run closed before the greeting; the cause was
+  not found and it did not happen again. Not yet verified: any real call either way, and speech
+  recognition on phone-quality (8 kHz) sound. The
+  store has a "call me" form (help panel, shown only while the Twilio line runs on this PC): it was
+  checked in the browser with a stand-in line, not yet with a real call.
+
+- **31 December, delay before a reply:** measured about 5 s: 0.9 s of silence, 0.6 s to hear, 2.1 s to
+  word it, 1.5 s to make the whole sound. The phone now starts hearing during the pause, plays the
+  sound while it is made (0.2 s to the first piece), and conversation turns use low model effort.
+  The last owner answer is checked while the complaint is read (read only; dropped if the answer is
+  wrong), and plain digits are read without the model. A simulated call on the live services then
+  waited 1.4 to 4.1 s, about 3 s in the middle. Not measured on a real mobile, whose network adds to
+  it. The phone window shows the wait for each reply.
+
+- **31 December, later:** the name no longer decides the word form on a call. A short "اسمي ندى" gave no
+  clear voice, so the form was guessed from the name and changed when the voice became clear. Now the
+  voice decides, and until one is clear the masculine form is used. The spoken text also carries the
+  vowel of endings like "عندك", which the speech voice otherwise has to guess.
+- A rule that kept one form for the whole call was removed: a man speaking after a woman on the same
+  call was still addressed as a woman. Every clear voice now counts at once. Measured on 18 clips of
+  men and women cut to 1 and 2 s, clean, at phone quality and with noise: 105 of 108 right, 3 unsure,
+  none wrong (few different voices, so a rough guide).
+- The caller can interrupt on the Twilio line (0.3 s of speech stops the reply), and what they say
+  while a reply is being made is kept; before, it was thrown away. A loudspeaker that echoes strongly
+  could still stop a reply. The Phone Link line cannot be interrupted.
+- Conversation turns answer without thinking first (30 of 30 spoken amounts still read right), and a
+  short word ("طيب") covers a wait. Simulated call: first sound after about 1.4 s, reply after 1.5 to
+  3.2 s. Not yet tried on a real mobile.
+
+## Checking that the caller owns the order (31 December)
+
+- After the name and order number match, a call asks which products were ordered and how many of
+  each, then the last four digits of the mobile on the account (when it has one, see the store page),
+  then about how much was paid (within 10%). Answers given in one go are not asked again. Three
+  wrong answers end the call. The birth year is no longer asked for; its column is unused.
+- New accounts must give a mobile; older ones are asked for it at the top of the store.
+- A missing item that the store recorded as delivered used to go straight to staff. The assistant now
+  asks once whether it did not arrive or arrived damaged, and says why when it does pass it on.
+- When the customer says an order or item never arrived but it is recorded as delivered, the assistant
+  now says that and the date before passing it to staff. "Different from our records" was too vague.
+- "Call me" sends the signed-in account, so only its owner's name and orders are accepted. Before,
+  such a call was tied to no account and accepted any name. A call to the number itself still is.
+- Code compares the answers with the order. The model only reads them and never gets the right
+  ones, and the questions are fixed texts, so a reply cannot hint. The step reached is signed.
+- Still demo-level: prices are public in the store, and the number of wrong tries can be replayed by
+  a client. A real line needs a one-time code to a phone number saved on the account, which the
+  store does not collect yet.
+
 ## Male and female word forms (30 December)
 
+- **31 December:** the order is now the customer's own words, then the voice, then a clearly gendered
+  name, else neutral. The voice is judged by a small model (`VOICE_MODEL`, see `apps/asr/README.md`):
+  right on 36 of 36 test clips, where pitch was right on 23. Pitch stays as the fallback. The
+  form follows whoever is speaking now, from their last clear voice (see below). Mostafa slipping into the feminine about himself ("محتاجة... قصدي محتاج") is corrected in code. In the first real calls
+  (31 December) a woman was not recognised while the most frequent guess was used. Where the notes below
+  differ, this one is current.
 - The speech service also returns `voice`: male, female or null, from the pitch of the voice. The
   reply writer uses it only to pick Arabic forms (معاك / معاكي). The customer's own words come first.
 - Checked on 11 labelled public clips (10 right, 1 unsure) and 10 generated voices (7 right, 3
